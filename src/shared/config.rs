@@ -1,12 +1,11 @@
-//! Training hyperparameters and default paths.
+//! Hyperparameters for tiny from-scratch models.
 //!
-//! Defaults are intentionally small so you can run on CPU with a tiny dataset
-//! and still finish in a reasonable time. Bump them when you have a GPU or
-//! more data.
+//! Everything is intentionally small so CPU training on `data.parquet` is realistic.
+//! Bump `d_model` / `n_layers` later once the pipeline works.
 
 use std::path::PathBuf;
 
-/// How to select the compute device from the CLI.
+/// CLI device choice (mapped to Burn backends in `crate::backend`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceArg {
     Cpu,
@@ -22,15 +21,14 @@ impl DeviceArg {
     }
 }
 
-/// Shared paths / seed used by both tracks.
 #[derive(Debug, Clone)]
 pub struct CommonConfig {
-    /// Path to the Hugging Face-style chat parquet file.
     pub data_path: PathBuf,
-    /// Directory where checkpoints are written.
     pub checkpoint_dir: PathBuf,
-    /// Random seed for reproducible train/val splits and negative sampling.
+    pub tokenizer_dir: PathBuf,
     pub seed: u64,
+    /// Target BPE vocabulary size (trained on this corpus only).
+    pub vocab_size: usize,
 }
 
 impl Default for CommonConfig {
@@ -38,23 +36,25 @@ impl Default for CommonConfig {
         Self {
             data_path: PathBuf::from("data.parquet"),
             checkpoint_dir: PathBuf::from("checkpoints"),
+            tokenizer_dir: PathBuf::from("checkpoints/tokenizer"),
             seed: 42,
+            vocab_size: 3000,
         }
     }
 }
 
-/// Hyperparameters for DistilBERT reply-matching fine-tuning.
+/// Tiny BERT-style encoder + binary classifier.
 #[derive(Debug, Clone)]
 pub struct BertConfig {
     pub common: CommonConfig,
-    /// Hugging Face model id for the encoder backbone.
-    pub model_id: String,
-    /// Max token length for a (user, reply) pair.
-    pub max_length: usize,
+    pub d_model: usize,
+    pub d_ff: usize,
+    pub n_heads: usize,
+    pub n_layers: usize,
+    pub max_seq_length: usize,
     pub batch_size: usize,
     pub epochs: usize,
     pub learning_rate: f64,
-    /// Fraction of examples held out for validation (0.0–1.0).
     pub val_ratio: f64,
 }
 
@@ -62,30 +62,32 @@ impl Default for BertConfig {
     fn default() -> Self {
         Self {
             common: CommonConfig::default(),
-            model_id: "distilbert-base-uncased".to_string(),
-            max_length: 128,
-            batch_size: 4,
-            epochs: 2,
-            learning_rate: 2e-5,
+            d_model: 128,
+            d_ff: 256,
+            n_heads: 4,
+            n_layers: 2,
+            max_seq_length: 128,
+            batch_size: 8,
+            epochs: 3,
+            learning_rate: 1e-3,
             val_ratio: 0.2,
         }
     }
 }
 
-/// Hyperparameters for SmolLM2 causal LM fine-tuning.
+/// Tiny GPT-style causal language model.
 #[derive(Debug, Clone)]
 pub struct SlmConfig {
     pub common: CommonConfig,
-    /// Hugging Face model id for the small causal LM.
-    pub model_id: String,
-    /// Max tokens per training sequence (keep short for CPU).
-    pub max_length: usize,
+    pub d_model: usize,
+    pub d_ff: usize,
+    pub n_heads: usize,
+    pub n_layers: usize,
+    pub max_seq_length: usize,
     pub batch_size: usize,
     pub epochs: usize,
     pub learning_rate: f64,
-    /// Fraction of conversations held out for validation.
     pub val_ratio: f64,
-    /// Max new tokens to generate at inference time.
     pub max_new_tokens: usize,
 }
 
@@ -93,12 +95,14 @@ impl Default for SlmConfig {
     fn default() -> Self {
         Self {
             common: CommonConfig::default(),
-            // SmolLM2-135M uses the Llama architecture inside candle-transformers.
-            model_id: "HuggingFaceTB/SmolLM2-135M".to_string(),
-            max_length: 256,
-            batch_size: 1,
-            epochs: 1,
-            learning_rate: 5e-5,
+            d_model: 128,
+            d_ff: 256,
+            n_heads: 4,
+            n_layers: 2,
+            max_seq_length: 256,
+            batch_size: 2,
+            epochs: 2,
+            learning_rate: 1e-3,
             val_ratio: 0.1,
             max_new_tokens: 64,
         }

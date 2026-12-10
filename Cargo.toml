@@ -2,17 +2,14 @@
 name = "gentleman"
 version = "0.1.0"
 edition = "2021"
-description = "Beginner-friendly Rust project: fine-tune DistilBERT and a tiny SLM on chat parquet data"
+description = "Learn ML in Rust: train a tiny BERT-style encoder and GPT-style SLM from scratch with Burn"
 license = "MIT"
 readme = "README.md"
 
 [dependencies]
 anyhow = "1"
-candle-core = "0.11"
-candle-nn = "0.11"
-candle-transformers = "0.11"
+burn = { version = "0.16", features = ["ndarray", "train", "dataset", "std", "autodiff"] }
 clap = { version = "4", features = ["derive"] }
-hf-hub = "0.4"
 polars = { version = "0.46", default-features = false, features = [
     "parquet",
     "dtype-struct",
@@ -25,8 +22,8 @@ tokenizers = "0.21"
 
 [features]
 default = []
-# Enable NVIDIA CUDA builds: cargo run --features cuda -- ...
-cuda = ["candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda"]
+# NVIDIA CUDA: cargo run --release --features cuda -- ...
+cuda = ["burn/cuda"]
 
 [[bin]]
 name = "gentleman"

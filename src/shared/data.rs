@@ -8,9 +8,7 @@
 //! messages: list of { role: "user" | "assistant" | ..., content: string }
 //! ```
 //!
-//! Each row is one conversation. We do **not** assume labels — the BERT track
-//! builds labels later in [`super::pairs`], and the SLM track formats text in
-//! [`super::chat_format`].
+//! Each row is one conversation. Labels for BERT are built later in [`super::pairs`].
 
 use anyhow::{anyhow, bail, Context, Result};
 use polars::prelude::*;
@@ -20,9 +18,7 @@ use std::path::Path;
 /// One turn inside a conversation.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ChatTurn {
-    /// Usually `"user"` or `"assistant"` (sometimes `"system"`).
     pub role: String,
-    /// The raw text of the turn.
     pub content: String,
 }
 
@@ -33,7 +29,6 @@ pub struct Conversation {
 }
 
 impl Conversation {
-    /// First user message text, if any.
     pub fn first_user_text(&self) -> Option<&str> {
         self.messages
             .iter()
@@ -41,20 +36,24 @@ impl Conversation {
             .map(|m| m.content.as_str())
     }
 
-    /// First assistant reply text, if any.
     pub fn first_assistant_text(&self) -> Option<&str> {
         self.messages
             .iter()
             .find(|m| m.role.eq_ignore_ascii_case("assistant"))
             .map(|m| m.content.as_str())
     }
+
+    /// All text joined — useful when training a tokenizer on the corpus.
+    pub fn all_text(&self) -> String {
+        self.messages
+            .iter()
+            .map(|m| m.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
 /// Read all conversations from a parquet file.
-///
-/// Polars gives us nested list/struct columns. We convert each row's
-/// `messages` value to JSON and deserialize it with serde — a bit indirect,
-/// but very readable and robust for beginners.
 pub fn load_conversations(path: impl AsRef<Path>) -> Result<Vec<Conversation>> {
     let path = path.as_ref();
     let df = LazyFrame::scan_parquet(
@@ -74,14 +73,10 @@ pub fn load_conversations(path: impl AsRef<Path>) -> Result<Vec<Conversation>> {
         .context("expected a `messages` column (Hugging Face chat format)")?;
 
     let mut conversations = Vec::with_capacity(df.height());
-
     for row_idx in 0..df.height() {
         let any = messages_col.get(row_idx)?;
-        // `AnyValue` Debug/Display is not always valid JSON, so serialize via
-        // polars' serde support when possible, otherwise fall back to string parse.
         let turns = parse_messages_anyvalue(&any)
             .with_context(|| format!("could not parse messages at row {row_idx}"))?;
-
         if turns.is_empty() {
             continue;
         }
@@ -101,9 +96,6 @@ pub fn load_conversations(path: impl AsRef<Path>) -> Result<Vec<Conversation>> {
 }
 
 fn parse_messages_anyvalue(value: &AnyValue<'_>) -> Result<Vec<ChatTurn>> {
-    // Preferred path: round-trip through serde_json using Display of nested values.
-    // Polars formats list[struct] in a Python-ish way; we also try JSON if the
-    // value is already a string.
     match value {
         AnyValue::List(series) => parse_messages_list(series),
         AnyValue::String(s) => serde_json::from_str(s).context("messages string was not JSON"),
@@ -111,7 +103,6 @@ fn parse_messages_anyvalue(value: &AnyValue<'_>) -> Result<Vec<ChatTurn>> {
             serde_json::from_str(s).context("messages string was not JSON")
         }
         other => {
-            // Last resort: serialize AnyValue via serde if available.
             let json = serde_json::to_value(other)
                 .map_err(|e| anyhow!("cannot serialize messages cell: {e}"))?;
             serde_json::from_value(json).context("messages JSON did not match ChatTurn list")
@@ -121,8 +112,6 @@ fn parse_messages_anyvalue(value: &AnyValue<'_>) -> Result<Vec<ChatTurn>> {
 
 fn parse_messages_list(series: &Series) -> Result<Vec<ChatTurn>> {
     let mut turns = Vec::with_capacity(series.len());
-
-    // Each element should be a struct with fields `role` and `content`.
     let ca = series
         .struct_()
         .context("messages list elements are not structs")?;
@@ -143,7 +132,6 @@ fn parse_messages_list(series: &Series) -> Result<Vec<ChatTurn>> {
             content: content.ok_or_else(|| anyhow!("message struct missing `content`"))?,
         });
     }
-
     Ok(turns)
 }
 

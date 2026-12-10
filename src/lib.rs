@@ -1,17 +1,20 @@
 //! # gentleman
 //!
-//! A readable, modular Rust learning project that fine-tunes two kinds of models
-//! on the same chat parquet dataset:
+//! Beginner-friendly Rust project that **trains models from scratch** (no Hugging Face
+//! weight downloads) on a chat parquet dataset, using the [Burn](https://burn.dev) ML
+//! framework.
 //!
-//! 1. **BERT track** ([`bert`]) — DistilBERT encoder for reply-matching classification
-//! 2. **SLM track** ([`slm`]) — SmolLM2-135M causal LM for chat-style generation
+//! ## Two learning tracks
 //!
-//! Shared utilities live in [`shared`]. Device selection (CPU vs CUDA GPU) lives in
-//! [`backend`], with CPU and GPU implementations in separate files.
+//! 1. [`bert`] — tiny **encoder** (BERT-style) for reply-matching classification
+//! 2. [`slm`] — tiny **decoder** (GPT-style) for next-token chat generation
+//!
+//! Shared data / tokenizer / config live in [`shared`]. CPU vs GPU backends live in
+//! [`backend`] as separate files.
 
 pub mod backend;
 pub mod bert;
 pub mod shared;
 pub mod slm;
 
-pub use backend::{select_device, DeviceKind};
+pub use backend::DeviceKind;

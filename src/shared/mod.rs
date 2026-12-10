@@ -1,7 +1,7 @@
-//! Shared building blocks used by both the BERT and SLM tracks.
+//! Shared building blocks for both tracks.
 //!
-//! Start here if you are new to ML: data loading and config are the easiest
-//! modules to read before diving into model code.
+//! Read these first if you are new to ML:
+//! [`data`] → [`tokenizer`] → [`pairs`] / [`chat_format`] → [`config`].
 
 pub mod batch;
 pub mod chat_format;
@@ -10,3 +10,4 @@ pub mod config;
 pub mod data;
 pub mod metrics;
 pub mod pairs;
+pub mod tokenizer;
