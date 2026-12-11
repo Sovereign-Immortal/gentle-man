@@ -362,7 +362,7 @@ fn bench_rag_mode<B: Backend>(
     )?;
 
     let prompts = [
-        "Write the next chapter about Alice",
+        "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank.",
         "Hello",
         "Summarize the previous chapter",
     ];

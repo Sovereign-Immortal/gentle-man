@@ -37,6 +37,8 @@ Assumes you are in the repo root (folder that contains `Cargo.toml` and `data.pa
 
 Also summarized at the top of [`README.md`](../README.md#system-requirements-models--modes).
 
+**Checkpoint sizes (this repo):** BERT **0.57 MB**, SLM **0.63 MB**, tokenizer ~**0.003 MB**, all ≈ **1.20 MB**. Sample prompt I/O tables (5× BERT / SLM / RAG): [`README.md` sample runs](../README.md#sample-runs-5-prompts--3-modes-cpu).
+
 ```bash
 rustc --version
 cargo --version
@@ -115,17 +117,17 @@ cost_per_hour(X)  = X
 
 Latest measured numbers also live in [`README.md`](../README.md#benchmarks).
 
-### 6. RAG + boss Thought seed (CPU, hot REPL)
+### 6. RAG + boss Briefing seed (CPU, hot REPL)
 
-BERT retrieves similar past chats, writes a **system briefing** plus a closing **`Thought:`** that is placed in the **assistant** turn. The SLM **continues** from that seed. Tokenizer + BERT + SLM + index load **once**; you stay in an interactive `rag>` loop until `quit`.
+BERT retrieves similar past chats, writes a **system** note pack plus a closing **`Briefing`** line in the **assistant** turn, then the **same `rag` command automatically runs the SLM** (no separate `slm` step). Use **original `[user]` lines from `data.txt`** — external made-up prompts are out of distribution for this tiny model. Models stay hot at `rag>` until `quit`.
 
 ```mermaid
 flowchart TD
   load[Load BERT SLM index once]
-  prompt[User prompt]
+  prompt[Dataset user line]
   retrieve[Retrieve plus match scores]
-  boss[Briefing plus Thought seed]
-  pack[Assistant turn starts with Thought]
+  boss[System notes plus Briefing seed]
+  pack[Assistant turn starts with Briefing]
   gen[SLM continue new tokens only]
   again{rag prompt or quit}
 
@@ -135,13 +137,13 @@ flowchart TD
 ```
 
 ```bash
-cargo run --release -- rag --device cpu --prompt "Write the next chapter about Alice" --top-k 3
+cargo run --release -- rag --device cpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
 ```
 
-Example session after the first answer:
+Example session after the first answer (still prefer dataset quotes):
 
 ```text
-rag> Write a quiet scene with the detective
+rag> Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game.
 rag> :k 5
 rag> quit
 ```
@@ -160,7 +162,7 @@ You need **both** `--features cuda` (compile Burn’s CUDA backend) **and** `--d
 .\scripts\gpu.ps1 bert --device gpu --infer --user "Hello" --reply "Hi!"
 .\scripts\gpu.ps1 slm --device gpu --infer --prompt "Hello"
 .\scripts\gpu.ps1 bench --device gpu
-.\scripts\gpu.ps1 rag --device gpu --prompt "Write the next chapter about Alice" --top-k 3
+.\scripts\gpu.ps1 rag --device gpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
 ```
 
 Or fix PATH once in this terminal, then use plain `cargo`:
@@ -177,7 +179,7 @@ cargo run --release --features cuda -- slm --device gpu
 cargo run --release --features cuda -- bert --device gpu --infer --user "Hello" --reply "Hi!"
 cargo run --release --features cuda -- slm --device gpu --infer --prompt "Hello"
 cargo run --release --features cuda -- bench --device gpu
-cargo run --release --features cuda -- rag --device gpu --prompt "Write the next chapter about Alice" --top-k 3
+cargo run --release --features cuda -- rag --device gpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
 ```
 
 Project file [`.cargo/config.toml`](../.cargo/config.toml) pins `CUDA_PATH` / `CUDARC_CUDA_VERSION=12090` for the **build**. Runtime still needs `nvrtc*.dll` on PATH (helper script or restart Cursor).
@@ -345,6 +347,8 @@ cargo run --release --features cuda -- rag --device gpu --prompt "Hello"
 
 ## What is in `data.parquet`?
 
+Source: **[`ConicCat/Gutenberg-SFT`](https://huggingface.co/datasets/ConicCat/Gutenberg-SFT)** — public-domain literature turned into chat / SFT-style turns (Alice, Dorian Gray, etc.). Local copy: `data.parquet` (~293 conversations); readable dump via `cargo run --release -- dump` → `data.txt`.
+
 Each row is a conversation:
 
 ```text
@@ -355,7 +359,24 @@ messages: [
 ]
 ```
 
-Loaded in [`src/shared/data.rs`](../src/shared/data.rs). Dump to text with `cargo run --release -- dump`.
+Loaded in [`src/shared/data.rs`](../src/shared/data.rs).
+
+## Model specs (defaults)
+
+| | BERT | SLM |
+|---|------|-----|
+| Params (est.) | **~0.29 M** | **~0.32 M** |
+| Disk | 0.57 MB | 0.63 MB |
+| Width | `d_model=128`, `d_ff=256`, **4** heads, **2** layers | same |
+| Context | max seq **128** | max seq **256** |
+| Vocab | shared **character** tokenizer ≈ **113** tokens | same |
+| Head / decode | 2-class match on `[CLS]` | next-token; **T=0.9**, **top-k=40** + penalties |
+
+Full tables also in [`README.md`](../README.md#model-specs-defaults-in-srcsharedconfigrs).
+
+## Decoding (why we left greedy)
+
+**Greedy** = always take the max logit. Cheap and deterministic, but a tiny char LM then repeats common letters (`and and…`). Defaults now use **temperature + top-k sampling** after repetition / frequency / common-char logit penalties (`SlmConfig` in `shared/config.rs`; logic in `slm/model.rs`). Pure greedy remains available for benches (`temperature ≤ 0` or `top_k ≤ 1`).
 
 ## Encoder vs decoder (BERT vs SLM)
 
@@ -397,11 +418,11 @@ This repo’s `rag` command:
 
 1. Load tokenizer + BERT + SLM + RAG index **once** (hot session)  
 2. BERT **embeds** the prompt and **retrieves** similar past chats  
-3. Boss writes a **system briefing** and a closing **`Thought:`** seed  
-4. Pack ChatML so the assistant turn **starts with that Thought**; SLM continues  
-5. Print briefing + Thought + **new tokens only**, then wait for the next `rag>` prompt  
+3. Boss writes a **system** note pack and a closing **`Briefing`** seed  
+4. Pack ChatML so the assistant turn **starts with Briefing**; SLM continues automatically  
+5. Print Briefing + **new tokens only**, then wait for the next `rag>` prompt  
 
-Think: manager prepares notes and a first Thought → writer continues. See `src/rag/pipeline.rs` (`RagSession`).
+Think: manager prepares notes + Briefing → writer continues. Prefer dataset quotes as prompts. See `src/rag/pipeline.rs` (`RagSession`).
 
 ## Glossary → code
 

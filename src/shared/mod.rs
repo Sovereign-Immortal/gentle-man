@@ -3,7 +3,6 @@
 //! Read these first if you are new to ML:
 //! [`data`] → [`tokenizer`] → [`pairs`] / [`chat_format`] → [`config`].
 
-pub mod batch;
 pub mod chat_format;
 pub mod checkpoint;
 pub mod config;

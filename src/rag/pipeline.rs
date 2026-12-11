@@ -1,4 +1,4 @@
-//! End-to-end: retrieve → boss briefing + Thought seed → SLM continue.
+//! End-to-end: retrieve → boss Briefing seed → SLM continue.
 //!
 //! Models and the RAG index stay loaded in a [`RagSession`] for an interactive REPL.
 
@@ -109,7 +109,7 @@ impl<B: Backend> RagSession<B> {
         })
     }
 
-    /// One retrieve → boss Thought seed → SLM continue cycle.
+    /// One retrieve → boss Briefing seed → SLM continue cycle.
     pub fn answer(&self, prompt: &str, top_k: usize) -> Result<()> {
         let prompt = prompt.trim();
         if prompt.is_empty() {
@@ -164,31 +164,105 @@ impl<B: Backend> RagSession<B> {
             match_notes.push(p_match);
         }
 
-        let (briefing, thought_seed) = write_boss_briefing(prompt, &hits, &match_notes);
+        let (briefing, briefing_seed) = write_boss_briefing(prompt, &hits, &match_notes);
         println!("\n=== boss briefing (system) ===\n{briefing}\n");
-        println!("=== boss Thought seed (assistant prefix) ===\n{thought_seed}\n");
+        println!("=== boss Briefing seed (assistant prefix) ===\n{briefing_seed}\n");
 
-        let full_prompt = format_user_prompt_with_boss_and_thought(
+        // Prefer a shorter packed context so the automatic SLM step still has
+        // room to generate (reserve `max_new_tokens` in the sequence window).
+        let gen_budget = self.slm_cfg.max_new_tokens.max(1);
+        let max_prefix = self
+            .slm_cfg
+            .max_seq_length
+            .saturating_sub(gen_budget)
+            .max(32);
+
+        let mut briefing_for_slm = briefing.clone();
+        let mut seed_for_slm = briefing_seed.clone();
+        let mut full_prompt = format_user_prompt_with_boss_and_thought(
             prompt,
-            Some(&briefing),
-            Some(&thought_seed),
+            Some(&briefing_for_slm),
+            Some(&seed_for_slm),
         );
         let mut ids = self.tokenizer.encode(&full_prompt)?;
-        if ids.len() >= self.slm_cfg.max_seq_length {
-            ids.truncate(self.slm_cfg.max_seq_length - 1);
+
+        // If the full boss pack is too long, shrink system then Briefing seed until it fits.
+        if ids.len() > max_prefix {
+            let shrink = |s: &str, keep: usize| -> String {
+                let chars: Vec<char> = s.chars().collect();
+                if chars.len() <= keep {
+                    s.to_string()
+                } else {
+                    chars[..keep].iter().collect::<String>() + "…"
+                }
+            };
+            for keep_brief in [900usize, 500, 280, 120] {
+                briefing_for_slm = shrink(&briefing, keep_brief);
+                for keep_seed in [220usize, 140, 80] {
+                    seed_for_slm = shrink(&briefing_seed, keep_seed);
+                    full_prompt = format_user_prompt_with_boss_and_thought(
+                        prompt,
+                        Some(&briefing_for_slm),
+                        Some(&seed_for_slm),
+                    );
+                    ids = self.tokenizer.encode(&full_prompt)?;
+                    if ids.len() <= max_prefix {
+                        break;
+                    }
+                }
+                if ids.len() <= max_prefix {
+                    break;
+                }
+            }
+            if ids.len() > max_prefix {
+                // Last resort: Briefing seed only (no long system briefing).
+                full_prompt = format_user_prompt_with_boss_and_thought(
+                    prompt,
+                    None,
+                    Some(&seed_for_slm),
+                );
+                ids = self.tokenizer.encode(&full_prompt)?;
+            }
+            if ids.len() > max_prefix {
+                ids.truncate(max_prefix);
+            }
+            println!(
+                "note: shortened boss pack for SLM (prefix ≤ {max_prefix} tokens so ~{gen_budget} can be generated automatically)"
+            );
         }
+
         let prefix_len = ids.len();
 
+        let input_preview: Vec<u32> = ids.iter().copied().take(24).collect();
+        println!(
+            "input_tokens: {prefix_len}  (ids preview: {input_preview:?}…)  reserved_for_gen={gen_budget}"
+        );
+
         let t_gen = Instant::now();
-        let generated = self
-            .slm
-            .generate(ids, self.slm_cfg.max_new_tokens, &self.device);
+        let biases = self
+            .tokenizer
+            .common_char_logit_biases(self.slm_cfg.gen_common_char_penalty);
+        let generated = self.slm.generate_penalized(
+            ids,
+            self.slm_cfg.max_new_tokens,
+            &self.device,
+            self.slm_cfg.gen_repetition_penalty,
+            self.slm_cfg.gen_frequency_penalty,
+            &biases,
+            self.slm_cfg.gen_temperature,
+            self.slm_cfg.gen_top_k,
+        );
         let gen_ms = t_gen.elapsed().as_secs_f64() * 1000.0;
         let new_ids = &generated[prefix_len..];
+        let output_tokens = new_ids.len();
+        let out_preview: Vec<u32> = new_ids.iter().copied().take(24).collect();
         let continuation = self.tokenizer.decode(new_ids)?;
 
-        println!("=== SLM continuation ({gen_ms:.1} ms) ===");
-        println!("{thought_seed}");
+        println!(
+            "output_tokens: {output_tokens}  (ids preview: {out_preview:?}…)  gen={gen_ms:.1} ms"
+        );
+        println!("=== SLM output (automatic — no separate `slm` command) ===");
+        println!("{seed_for_slm}");
         if continuation.trim().is_empty() {
             println!("(no new tokens)");
         } else {
@@ -233,7 +307,7 @@ pub fn run_rag_repl<B: Backend>(
             println!();
             break;
         }
-        let line = line.trim();
+        let line = line.trim().trim_start_matches('\u{feff}');
         if line.is_empty() {
             continue;
         }
@@ -261,23 +335,7 @@ pub fn run_rag_repl<B: Backend>(
     Ok(())
 }
 
-/// One-shot convenience wrapper (first prompt then REPL).
-pub fn run_rag<B: Backend>(
-    device: B::Device,
-    bert_cfg: BertConfig,
-    slm_cfg: SlmConfig,
-    prompt: &str,
-    top_k: usize,
-) -> Result<()> {
-    let first = if prompt.trim().is_empty() {
-        None
-    } else {
-        Some(prompt)
-    };
-    run_rag_repl::<B>(device, bert_cfg, slm_cfg, first, top_k)
-}
-
-/// Boss writes system instructions + a closing Thought seed for the assistant turn.
+/// Boss writes system instructions + a closing **Briefing** seed for the assistant turn.
 fn write_boss_briefing(
     user_prompt: &str,
     hits: &[crate::rag::index::Hit],
@@ -309,15 +367,11 @@ fn write_boss_briefing(
     s.push_str("- Stay on-topic for the current user request.\n");
     s.push_str("- Write the assistant reply only (no meta commentary).\n");
 
-    let thought = write_thought_seed(user_prompt, hits, match_probs);
-    (s, thought)
+    let seed = write_briefing_seed(hits, match_probs);
+    (s, seed)
 }
 
-fn write_thought_seed(
-    user_prompt: &str,
-    hits: &[crate::rag::index::Hit],
-    match_probs: &[f32],
-) -> String {
+fn write_briefing_seed(hits: &[crate::rag::index::Hit], match_probs: &[f32]) -> String {
     let (best_sim, best_style) = hits
         .first()
         .map(|h| {
@@ -326,13 +380,7 @@ fn write_thought_seed(
         })
         .unwrap_or((0.0, "no retrieved style".into()));
     let best_p = match_probs.first().copied().unwrap_or(0.0);
-    format!(
-        "Thought: Answer \"{}\" in the voice of the top match (sim={:.2}, reply_match_p={:.2}). Anchor on: {}",
-        truncate(user_prompt, 120),
-        best_sim,
-        best_p,
-        best_style
-    )
+    format!("Briefing\n(sim={best_sim:.2}, reply_match_p={best_p:.2}) {best_style}")
 }
 
 fn truncate(s: &str, max_chars: usize) -> String {

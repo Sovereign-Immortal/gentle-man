@@ -10,7 +10,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use gentleman::backend::{cpu, gpu, DeviceKind};
-use gentleman::shared::config::{BertConfig, DeviceArg, SlmConfig};
+use gentleman::shared::config::{BertConfig, SlmConfig};
 
 #[derive(Parser, Debug)]
 #[command(name = "gentleman", about = "From-scratch BERT + SLM trainer (Burn)")]
@@ -35,12 +35,16 @@ enum Commands {
         #[arg(long, default_value = "data.parquet")]
         data: String,
     },
-    /// RAG + boss Thought seed + SLM (loads models once, then interactive REPL)
+    /// RAG + boss Briefing + SLM (loads models once, then interactive REPL)
     Rag {
         #[arg(long, value_enum, default_value = "cpu")]
         device: DeviceCli,
-        /// First prompt before entering the hot REPL (empty skips straight to `rag>`)
-        #[arg(long, default_value = "Write the next chapter about Alice")]
+        /// First prompt before entering the hot REPL (empty skips straight to `rag>`).
+        /// Prefer a real user line from `data.txt` / `data.parquet` (in-distribution).
+        #[arg(
+            long,
+            default_value = "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank."
+        )]
         prompt: String,
         #[arg(long, default_value = "data.parquet")]
         data: String,
@@ -85,15 +89,6 @@ impl From<DeviceCli> for DeviceKind {
         match value {
             DeviceCli::Cpu => DeviceKind::Cpu,
             DeviceCli::Gpu => DeviceKind::Gpu,
-        }
-    }
-}
-
-impl From<DeviceCli> for DeviceArg {
-    fn from(value: DeviceCli) -> Self {
-        match value {
-            DeviceCli::Cpu => DeviceArg::Cpu,
-            DeviceCli::Gpu => DeviceArg::Gpu,
         }
     }
 }

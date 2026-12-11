@@ -15,13 +15,3 @@ pub enum DeviceKind {
     Cpu,
     Gpu,
 }
-
-impl DeviceKind {
-    pub fn from_str_arg(s: &str) -> anyhow::Result<Self> {
-        match s.to_ascii_lowercase().as_str() {
-            "cpu" => Ok(Self::Cpu),
-            "gpu" | "cuda" => Ok(Self::Gpu),
-            other => anyhow::bail!("unknown device `{other}` (use cpu or gpu)"),
-        }
-    }
-}

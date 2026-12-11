@@ -43,11 +43,11 @@ pub fn format_user_prompt_with_boss(user_text: &str, boss_instructions: Option<&
 }
 
 /// Pack system briefing + user turn, then open the assistant turn with an optional
-/// boss **Thought:** seed so the SLM continues from that text (not a blank assistant).
+/// boss **Briefing** seed so the SLM continues from that text (not a blank assistant).
 pub fn format_user_prompt_with_boss_and_thought(
     user_text: &str,
     boss_instructions: Option<&str>,
-    thought_seed: Option<&str>,
+    briefing_seed: Option<&str>,
 ) -> String {
     let mut out = String::new();
     if let Some(brief) = boss_instructions {
@@ -69,14 +69,14 @@ pub fn format_user_prompt_with_boss_and_thought(
     out.push('\n');
     out.push_str(IM_START);
     out.push_str("assistant\n");
-    if let Some(thought) = thought_seed {
-        let thought = thought.trim();
-        if !thought.is_empty() {
-            if thought.to_ascii_lowercase().starts_with("thought:") {
-                out.push_str(thought);
+    if let Some(seed) = briefing_seed {
+        let seed = seed.trim();
+        if !seed.is_empty() {
+            if seed.to_ascii_lowercase().starts_with("briefing") {
+                out.push_str(seed);
             } else {
-                out.push_str("Thought: ");
-                out.push_str(thought);
+                out.push_str("Briefing\n");
+                out.push_str(seed);
             }
             // Leave a newline so the model continues after the seed.
             out.push('\n');

@@ -2,11 +2,11 @@
 
 Beginner-friendly Rust project that **trains tiny models from scratch** on a chat parquet dataset using [Burn](https://burn.dev).
 
-No Hugging Face weight downloads. Two models + a RAG “boss” pipeline:
+**Dataset:** [`ConicCat/Gutenberg-SFT`](https://huggingface.co/datasets/ConicCat/Gutenberg-SFT) (public-domain literature chat/SFT pairs; shipped here as `data.parquet` / `data.txt`). No Hugging Face **weight** downloads — we only train our own tiny nets. Two models + a RAG “boss” pipeline:
 
 1. **BERT track** — bidirectional encoder (embeddings + reply-match head)
 2. **SLM track** — causal decoder for next-token generation
-3. **RAG + boss** — BERT retrieves similar memories, writes a briefing + **Thought:** seed; the SLM **continues** from that seed (interactive hot session)
+3. **RAG + boss** — BERT retrieves similar memories, writes a **Briefing** seed; the SLM **continues** from that seed automatically (interactive hot session)
 
 BERT is **not** an MoE router that picks a different model. It acts like a **boss handing notes to a writer**.
 
@@ -48,6 +48,42 @@ Defaults are **tiny** (~0.3M params each for BERT and SLM; checkpoints under ~1 
 
 Benchmark hardware used for the numbers below: Intel Core 5 210H, ~16 GB RAM, RTX 3050 Laptop 4 GB, CUDA Toolkit 12.9 — see [Hardware used for benchmarks](#hardware-used-for-benchmarks).
 
+### Checkpoint sizes on disk (this repo)
+
+| Piece | Path | Size |
+|------|------|------|
+| **BERT** | `checkpoints/bert/` (`model.mpk`) | **0.57 MB** |
+| **SLM** | `checkpoints/slm/` (`model.mpk`) | **0.63 MB** |
+| **Tokenizer** | `checkpoints/tokenizer/tokenizer.json` | **~0.003 MB** |
+| **All checkpoints** | `checkpoints/` | **≈ 1.20 MB** |
+
+Est. params (from `bench`): BERT ≈ **0.29 M**, SLM ≈ **0.32 M**. RAG keeps both loaded (~**1.19 MB** weights on disk).
+
+### Model specs (defaults in `src/shared/config.rs`)
+
+| | **BERT** | **SLM** |
+|---|----------|---------|
+| Role | Bidirectional encoder + 2-class reply-match head | Causal decoder (next-token LM) |
+| Est. parameters | **~0.29 M** | **~0.32 M** |
+| Checkpoint | **0.57 MB** | **0.63 MB** |
+| `d_model` / `d_ff` | 128 / 256 | 128 / 256 |
+| Heads / layers | 4 / 2 | 4 / 2 |
+| Max sequence | 128 | 256 |
+| Vocab | Character tokenizer ≈ **113** ids (corpus + specials) | same shared tokenizer |
+| Train defaults | batch 8 · 3 epochs · lr 1e-3 | batch 2 · 2 epochs · lr 1e-3 |
+| Decode | N/A (classification) | **temperature 0.9 + top-k 40** (+ repetition / frequency / common-char penalties) |
+
+**Why not pure greedy?** Greedy always picks `argmax` — on a tiny char LM that often locks onto high-frequency letters (`a`/`n`/`d`/`e`/space → `and and…`). Better defaults for this demo:
+
+| Strategy | What it does | In this repo |
+|----------|--------------|--------------|
+| **Greedy** | Always highest logit | Benches / `generate()`; set `gen_temperature=0` or `gen_top_k=1` |
+| **Temperature** | Softmax / T — higher T = flatter / more random | default **0.9** |
+| **Top-k** | Sample only among the k best tokens | default **40** |
+| **Penalties** | Down-weight tokens already emitted | repetition **1.45**, frequency **1.15**, common-char **1.25** |
+
+Not implemented (usual next steps): top-p / nucleus, beam search, typical sampling. Tune in `SlmConfig`.
+
 ---
 
 ## Flowcharts
@@ -60,7 +96,7 @@ flowchart LR
   tok[tokenizer]
   bertMode[BERT mode]
   slmMode[SLM mode]
-  ragMode[RAG Thought seed hot REPL]
+  ragMode[RAG Briefing hot REPL]
 
   data --> tok
   tok --> bertMode
@@ -151,19 +187,19 @@ flowchart TD
   loop --> out
 ```
 
-### 5. RAG + boss — retrieve, Thought seed, continue (hot REPL)
+### 5. RAG + boss — retrieve, Briefing seed, continue (hot REPL)
 
 ```mermaid
 flowchart TD
   load[Load BERT SLM index once]
-  prompt[User prompt]
+  prompt[User prompt from dataset]
   embed[BERT CLS embedding]
   index[RAG memory index]
   hits[Top-k similar memories]
   match[Reply_match scores]
-  boss[Boss briefing plus Thought seed]
-  pack[ChatML: system user assistant Thought]
-  slm[SLM continue from Thought]
+  boss[Boss system notes plus Briefing seed]
+  pack[ChatML: system user assistant Briefing]
+  slm[SLM continue from Briefing]
   answer[New tokens only]
   again{More prompts?}
 
@@ -184,15 +220,15 @@ flowchart TD
   again -->|yes| prompt
 ```
 
-Like a **manager**: look up similar past work, write a brief + closing **Thought:**, and leave that Thought as the start of the assistant turn so the **writer** (SLM) continues from it. BERT and SLM stay loaded until you `quit`.
+Like a **manager**: look up similar past work, write a **Briefing** seed, then **automatically** run the SLM (you do **not** run `slm` yourself). Prefer **in-distribution** prompts — real `[user]` lines from `data.txt` / `data.parquet`. After the first answer, type another prompt at `rag>` or `quit`.
 
 ```bash
-# CPU — first --prompt, then interactive rag> (models stay hot)
-cargo run --release -- rag --device cpu --prompt "Write the next chapter about Alice" --top-k 3
+# CPU — use an original dataset user line (not a made-up external question)
+cargo run --release -- rag --device cpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
 # at rag>: another prompt | :k 5 | quit
 
 # GPU
-cargo run --release --features cuda -- rag --device gpu --prompt "Write the next chapter about Alice" --top-k 3
+cargo run --release --features cuda -- rag --device gpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
 ```
 
 ---
@@ -304,6 +340,67 @@ Example: if `X = $1.00 / h` → BERT ≈ **$0.000002**/job, SLM ≈ **$0.000077*
 
 ---
 
+## Sample runs (5 prompts × 3 modes, CPU)
+
+**Important:** prompts are **original `[user]` / `[assistant]` lines from `data.txt`** (in-distribution). Made-up external questions (“Write the next chapter about…”) are out of domain for this tiny from-scratch model and will look worse. Tokenizer is **character-level**. Device: `--device cpu`. Re-run: `.\scripts\sample_eval.ps1`.
+
+**Reading tip:** still a learning demo — expect weak SLM text and near-chance BERT `P(match)`. RAG’s best signal is **retrieval cosine** (often ~1.0 on exact dataset users).
+
+### BERT × 5 (reply-match scoring)
+
+Each input is `[CLS] user [SEP] reply [SEP]…` truncated to **128** tokens.
+
+| # | Input (user, from dataset) | Input (reply, from dataset) | In tokens | Output |
+|---|----------------------------|-----------------------------|-----------|--------|
+| 1 | Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank. | Alice was beginning to get very tired of sitting by her sister on the bank… | 128 | P(match)=**0.421** · P(not)=0.579 |
+| 2 | Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions. | The Caterpillar and Alice looked at each other… languid, sleepy voice. | 128 | P(match)=**0.423** · P(not)=0.577 |
+| 3 | Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game. | There was a table set out under a tree… March Hare and the Hatter were having tea… | 128 | P(match)=**0.424** · P(not)=0.576 |
+| 4 | Summary of the previous chapter: Alice, who had never been to a court of justice before, finds herself in a peculiar court… The Knave of Hearts is accused of stealing tarts… | Here! cried Alice… tipped over the jury-box… | 128 | P(match)=**0.420** · P(not)=0.580 |
+| 5 | Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted. | As they entered they saw Dorian Gray… Schumann's Forest Scenes… | 128 | P(match)=**0.420** · P(not)=0.580 |
+
+### SLM × 5 (generate)
+
+Same **dataset user lines** as prompts. Output = **temperature / top-k** continuation (**64** new tokens when the prompt leaves room; sample table below was captured under older greedy defaults).
+
+| # | Input prompt (dataset) | In tokens | Out tokens | Output continuation |
+|---|------------------------|-----------|------------|---------------------|
+| 1 | Write the opening chapter… Alice… sister on a bank. | 159 | 64 | `and athe an an and a an an are and and a a an an an a and and a` |
+| 2 | Summary… Alice… White Rabbit… bottle labeled with no instructions. | 190 | 64 | `and ang the an are an and a…` |
+| 3 | Summary… Fish-Footman and Frog-Footman… croquet game. | 186 | 64 | `Sus are and and are are an and and a are are an and ar are are a` |
+| 4 | Summary… court… King and Queen of Hearts… | 192 | 64 | (long prompt; truncated to leave gen room — babble like the others) |
+| 5 | Summary… Lord Henry's influence on Dorian Gray… | 138 | 64 | `Sand and an a are an and athe an an and a an and a an are and an` |
+
+### RAG + boss × 5 (retrieve → **Briefing** → SLM auto-generate)
+
+Same five **dataset** prompts. Boss assistant seed is labeled **`Briefing`**. SLM runs automatically.
+
+| # | Input prompt (dataset) | Top-1 | In | Out | Gen ms | Briefing seed | New text after Briefing |
+|---|------------------------|-------|----|-----|--------|---------------|-------------------------|
+| 1 | Write the opening chapter… Alice… bank. | **1.000** | 192 | 64 | 813 | `Briefing` + Alice tired on the bank… | `e and and an an and and an and are are an and ar a an and and an` |
+| 2 | Summary… White Rabbit… bottle… | **1.000** | 192 | 64 | 807 | `Briefing` + Caterpillar… | `e and athe a and and and and a are are and ang and an and and an` |
+| 3 | Summary… Fish-Footman… croquet… | **1.000** | 192 | 64 | 790 | `Briefing` + tea under a tree… | `nd an and are are an and and a are are an and ar are an an and a` |
+| 4 | Summary… court of justice… | **1.000** | 192 | 64 | 847 | `Briefing` + top match clip… | `nd an a the an a and and and t a a are an the ar are an and are` |
+| 5 | Summary… Dorian Gray… | **1.000** | 192 | 64 | 858 | `Briefing` + Dorian at the piano… | `ang are and and and and and a are an and and ar are an and and` |
+
+### Comparison across modes (same dataset lines)
+
+| Theme (dataset) | BERT P(match) | SLM in→out | SLM text | RAG top-1 | RAG in→out | Notes |
+|-----------------|---------------|------------|----------|-----------|------------|-------|
+| Alice opening chapter | 0.421 | 159 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
+| White Rabbit / bottle | 0.423 | 190 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
+| Fish/Frog Footman | 0.424 | 186 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
+| Court / Hearts | 0.420 | 192 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
+| Dorian Gray | 0.420 | 138 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
+| **Average** | **0.422** | — | weak | **1.000** | **192 → 64** | Prefer dataset quotes; external prompts are unfair |
+
+| Mode | What “output” means | Typical in / out | Best signal |
+|------|---------------------|------------------|-------------|
+| **BERT** | Softmax scores | 128 / — | ~0.42 (still near chance) |
+| **SLM** | Greedy continuation | ~140–190 / 64 | Babble; keep prompts short enough for gen budget |
+| **RAG+boss** | `Briefing` seed + auto SLM | 192 / 64 | Top-1 **1.0** on these exact users; generation still weak |
+
+---
+
 ## Beginner guide (order)
 
 Full clone → train → CUDA install details: **[`docs/LEARNING.md`](docs/LEARNING.md)** (start at “Commands from a fresh clone”).
@@ -317,8 +414,8 @@ cargo run --release -- slm --device cpu
 cargo run --release -- bert --device cpu --infer --user "Hello" --reply "Hi there!"
 cargo run --release -- slm --device cpu --infer --prompt "Hello"
 cargo run --release -- bench --device cpu
-cargo run --release -- rag --device cpu --prompt "Write the next chapter about Alice" --top-k 3
-# then at rag>: another prompt | :k 5 | quit
+cargo run --release -- rag --device cpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
+# then at rag>: another dataset user line | :k 5 | quit
 ```
 
 ### GPU (needs CUDA Toolkit **12.9** — not 13.5 alone)
@@ -331,8 +428,8 @@ If you see `Failed to execute nvcc` / `program not found`, your terminal PATH is
 .\scripts\gpu.ps1 bert --device gpu --infer --user "Hello" --reply "Hi!"
 .\scripts\gpu.ps1 slm --device gpu --infer --prompt "Hello"
 .\scripts\gpu.ps1 bench --device gpu
-.\scripts\gpu.ps1 rag --device gpu --prompt "Write the next chapter about Alice" --top-k 3
-# then at rag>: another prompt | :k 5 | quit
+.\scripts\gpu.ps1 rag --device gpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
+# then at rag>: another dataset user line | :k 5 | quit
 ```
 
 Or fix PATH once in that terminal, then use plain `cargo`:
@@ -348,8 +445,8 @@ cargo run --release --features cuda -- slm --device gpu
 cargo run --release --features cuda -- bert --device gpu --infer --user "Hello" --reply "Hi!"
 cargo run --release --features cuda -- slm --device gpu --infer --prompt "Hello"
 cargo run --release --features cuda -- bench --device gpu
-cargo run --release --features cuda -- rag --device gpu --prompt "Write the next chapter about Alice" --top-k 3
-# then at rag>: another prompt | :k 5 | quit
+cargo run --release --features cuda -- rag --device gpu --prompt "Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank." --top-k 3
+# then at rag>: another dataset user line | :k 5 | quit
 ```
 
 `--device gpu` without `--features cuda` will error and tell you to rebuild with the feature.
@@ -380,7 +477,7 @@ src/
   backend/    cpu.rs (NdArray) · gpu.rs (Cuda)
   bert/       encoder + CLS embeddings + match head
   slm/        causal LM
-  rag/        index + RagSession (Thought seed → SLM continue, hot REPL)
+  rag/        index + RagSession (Briefing → SLM continue, hot REPL)
   dump.rs / bench.rs / main.rs
 docs/LEARNING.md
 data.parquet / data.txt

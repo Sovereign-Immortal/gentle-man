@@ -39,6 +39,8 @@ pub fn run_infer<B: Backend>(
     let model = checkpoint::load_model_record(&ckpt_dir, model, &device)?;
 
     let ids = tokenizer.encode_pair(user, reply, cfg.max_seq_length)?;
+    let input_tokens = ids.len();
+    let preview: Vec<u32> = ids.iter().copied().take(24).collect();
     let (tokens, mask_pad, _) = build_batch::<B>(
         vec![ids],
         None,
@@ -55,12 +57,10 @@ pub fn run_infer<B: Backend>(
         .map_err(|e| anyhow::anyhow!("proba data: {e:?}"))?;
 
     let p_match = values.get(1).copied().unwrap_or(0.0);
+    let p_not = values.first().copied().unwrap_or(0.0);
     println!("user : {user}");
     println!("reply: {reply}");
-    println!(
-        "P(match) = {:.3}   P(not match) = {:.3}",
-        p_match,
-        values.first().copied().unwrap_or(0.0)
-    );
+    println!("input_tokens: {input_tokens}  (ids preview: {preview:?}…)");
+    println!("output: P(match)={p_match:.3}  P(not match)={p_not:.3}");
     Ok(())
 }

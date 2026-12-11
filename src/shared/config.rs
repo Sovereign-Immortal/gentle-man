@@ -5,22 +5,6 @@
 
 use std::path::PathBuf;
 
-/// CLI device choice (mapped to Burn backends in `crate::backend`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeviceArg {
-    Cpu,
-    Gpu,
-}
-
-impl DeviceArg {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Cpu => "cpu",
-            Self::Gpu => "gpu",
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct CommonConfig {
     pub data_path: PathBuf,
@@ -90,6 +74,16 @@ pub struct SlmConfig {
     pub learning_rate: f64,
     pub val_ratio: f64,
     pub max_new_tokens: usize,
+    /// >1.0 down-weights tokens already seen in the new generation (stops `and and and`).
+    pub gen_repetition_penalty: f32,
+    /// Subtracted per prior occurrence of a token in the new generation.
+    pub gen_frequency_penalty: f32,
+    /// Extra logit penalty for very common English letters/space (char tokenizer).
+    pub gen_common_char_penalty: f32,
+    /// Softmax temperature. `0.0` = greedy argmax; typical creative range `0.7–1.0`.
+    pub gen_temperature: f32,
+    /// Keep only the top-k logits before sampling (`1` = greedy). Common: 20–50.
+    pub gen_top_k: usize,
 }
 
 impl Default for SlmConfig {
@@ -106,6 +100,11 @@ impl Default for SlmConfig {
             learning_rate: 1e-3,
             val_ratio: 0.1,
             max_new_tokens: 64,
+            gen_repetition_penalty: 1.45,
+            gen_frequency_penalty: 1.15,
+            gen_common_char_penalty: 1.25,
+            gen_temperature: 0.9,
+            gen_top_k: 40,
         }
     }
 }

@@ -214,6 +214,37 @@ impl CorpusTokenizer {
         Ok(out)
     }
 
+    /// Look up a single-character token id (if present in the vocab).
+    pub fn id_of_char(&self, ch: char) -> Option<u32> {
+        self.token_to_id.get(&ch.to_string()).copied()
+    }
+
+    /// Logit biases that down-weight ultra-common English characters/space.
+    /// Helps greedy decoding avoid endless `and` / `an` / `are` loops on this tiny LM.
+    pub fn common_char_logit_biases(&self, penalty: f32) -> Vec<(u32, f32)> {
+        if penalty <= 0.0 {
+            return Vec::new();
+        }
+        // Heavier penalty on letters that dominate "and/an/are/the/a/e".
+        let weighted = [
+            (' ', 1.00),
+            ('a', 0.95),
+            ('e', 0.90),
+            ('n', 0.85),
+            ('d', 0.80),
+            ('r', 0.55),
+            ('t', 0.50),
+            ('h', 0.45),
+            ('i', 0.35),
+            ('o', 0.35),
+            ('s', 0.40),
+        ];
+        weighted
+            .into_iter()
+            .filter_map(|(ch, w)| self.id_of_char(ch).map(|id| (id, -penalty * w)))
+            .collect()
+    }
+
     pub fn path_in(dir: impl AsRef<Path>) -> PathBuf {
         dir.as_ref().join("tokenizer.json")
     }
