@@ -12,11 +12,19 @@ BERT is **not** an MoE router that picks a different model. It acts like a **bos
 
 **Start here if you just cloned the repo:** [`docs/LEARNING.md`](docs/LEARNING.md) — clone → train → infer → bench → RAG REPL, plus CUDA Toolkit setup on Windows.
 
+**3-way comparison marks** (especially SLM/RAG text):
+
+| Mark | Snapshot | Tokenizer | Decode |
+|------|----------|-----------|--------|
+| 1 | [`docs/README-before-decode-opt.md`](docs/README-before-decode-opt.md) | char ~113 | greedy-era |
+| 2 | [`docs/README-before-subword.md`](docs/README-before-subword.md) | char ~113 | T=0.9 + top-k 40 + penalties |
+| 3 | **this README** (live) | **BPE ~3000** | same decode as mark 2 |
+
 ---
 
 ## System requirements (models / modes)
 
-Defaults are **tiny** (~0.3M params each for BERT and SLM; checkpoints under ~1 MB). This is a learning demo, not a production LLM stack.
+Defaults are **tiny** (~0.7–1.1M params with BPE-3000; checkpoints a few MB). This is a learning demo, not a production LLM stack.
 
 ### Software
 
@@ -52,28 +60,28 @@ Benchmark hardware used for the numbers below: Intel Core 5 210H, ~16 GB RAM, RT
 
 | Piece | Path | Size |
 |------|------|------|
-| **BERT** | `checkpoints/bert/` (`model.mpk`) | **0.57 MB** |
-| **SLM** | `checkpoints/slm/` (`model.mpk`) | **0.63 MB** |
-| **Tokenizer** | `checkpoints/tokenizer/tokenizer.json` | **~0.003 MB** |
-| **All checkpoints** | `checkpoints/` | **≈ 1.20 MB** |
+| **BERT** | `checkpoints/bert/` (`model.mpk`) | **1.27 MB** |
+| **SLM** | `checkpoints/slm/` (`model.mpk`) | **2.04 MB** |
+| **Tokenizer** | `checkpoints/tokenizer/tokenizer.json` | **~0.19 MB** |
+| **All checkpoints** | `checkpoints/` | **≈ 3.5 MB** |
 
-Est. params (from `bench`): BERT ≈ **0.29 M**, SLM ≈ **0.32 M**. RAG keeps both loaded (~**1.19 MB** weights on disk).
+Est. params (from `bench`): BERT ≈ **0.66 M**, SLM ≈ **1.07 M**. RAG keeps both loaded (~**3.31 MB** weights on disk). Larger than char-era (~0.3M) because the **embedding + LM head** scale with vocab **3000**.
 
 ### Model specs (defaults in `src/shared/config.rs`)
 
 | | **BERT** | **SLM** |
 |---|----------|---------|
 | Role | Bidirectional encoder + 2-class reply-match head | Causal decoder (next-token LM) |
-| Est. parameters | **~0.29 M** | **~0.32 M** |
-| Checkpoint | **0.57 MB** | **0.63 MB** |
+| Est. parameters | **~0.66 M** | **~1.07 M** |
+| Checkpoint | **1.27 MB** | **2.04 MB** |
 | `d_model` / `d_ff` | 128 / 256 | 128 / 256 |
 | Heads / layers | 4 / 2 | 4 / 2 |
 | Max sequence | 128 | 256 |
-| Vocab | Character tokenizer ≈ **113** ids (corpus + specials) | same shared tokenizer |
+| Vocab | Shared **from-scratch BPE** ≈ **3000** (specials + chars + merges) | same |
 | Train defaults | batch 8 · 3 epochs · lr 1e-3 | batch 2 · 2 epochs · lr 1e-3 |
-| Decode | N/A (classification) | **temperature 0.9 + top-k 40** (+ repetition / frequency / common-char penalties) |
+| Decode | N/A (classification) | **temperature 0.9 + top-k 40** (+ repetition / frequency / common-piece penalties) |
 
-**Why not pure greedy?** Greedy always picks `argmax` — on a tiny char LM that often locks onto high-frequency letters (`a`/`n`/`d`/`e`/space → `and and…`). Better defaults for this demo:
+**Why not pure greedy?** Greedy always picks `argmax` — on a tiny LM that often locks onto high-frequency pieces. Better defaults for this demo:
 
 | Strategy | What it does | In this repo |
 |----------|--------------|--------------|
@@ -93,7 +101,7 @@ Not implemented (usual next steps): top-p / nucleus, beam search, typical sampli
 ```mermaid
 flowchart LR
   data[data.parquet]
-  tok[tokenizer]
+  tok[BPE tokenizer ~3000]
   bertMode[BERT mode]
   slmMode[SLM mode]
   ragMode[RAG Briefing hot REPL]
@@ -106,6 +114,20 @@ flowchart LR
   bertMode --> ragMode
   slmMode --> ragMode
   data --> ragMode
+```
+
+### 0. Tokenizer — from-scratch BPE
+
+```mermaid
+flowchart LR
+  corpus[Corpus chats]
+  words[Split words plus leading space]
+  chars[Char base vocab plus specials]
+  merges[Learn merges to vocab_size 3000]
+  encode[Encode: apply merge ranks]
+  decode[Decode: concat pieces]
+
+  corpus --> words --> chars --> merges --> encode --> decode
 ```
 
 ### 1. BERT — train (reply matching)
@@ -177,14 +199,37 @@ flowchart TD
   prompt[User prompt]
   fmt[ChatML prefix ending at assistant]
   tok[Tokenizer]
-  loop[Greedy next-token loop]
+  fwd[Forward pass last-position logits]
+  pen[Apply repetition frequency common-char penalties]
+  sample[Temperature softmax then top-k sample]
+  append[Append token]
   out[Generated text]
 
   prompt --> fmt
   fmt --> tok
-  tok --> loop
-  loop -->|"append token until max_new_tokens"| loop
-  loop --> out
+  tok --> fwd
+  fwd --> pen
+  pen --> sample
+  sample --> append
+  append -->|"until max_new_tokens"| fwd
+  append --> out
+```
+
+### 4b. Decode step (penalty + sampling)
+
+```mermaid
+flowchart LR
+  logits[Raw vocab logits]
+  rep[Repetition penalty]
+  freq[Frequency penalty]
+  bias[Common-char logit bias]
+  mask[Mask PAD]
+  temp[Divide by temperature]
+  topk[Keep top-k]
+  soft[Softmax then sample]
+  next[Next token id]
+
+  logits --> rep --> freq --> bias --> mask --> temp --> topk --> soft --> next
 ```
 
 ### 5. RAG + boss — retrieve, Briefing seed, continue (hot REPL)
@@ -199,7 +244,7 @@ flowchart TD
   match[Reply_match scores]
   boss[Boss system notes plus Briefing seed]
   pack[ChatML: system user assistant Briefing]
-  slm[SLM continue from Briefing]
+  slm[SLM decode: penalties then T plus top-k]
   answer[New tokens only]
   again{More prompts?}
 
@@ -219,7 +264,6 @@ flowchart TD
   answer --> again
   again -->|yes| prompt
 ```
-
 Like a **manager**: look up similar past work, write a **Briefing** seed, then **automatically** run the SLM (you do **not** run `slm` yourself). Prefer **in-distribution** prompts — real `[user]` lines from `data.txt` / `data.parquet`. After the first answer, type another prompt at `rag>` or `quit`.
 
 ```bash
@@ -280,11 +324,11 @@ Hardware: Intel Core 5 210H, 15.7 GB RAM, Windows 11.
 
 | Mode | Time (latency) | Throughput | Space (disk / params) | Accuracy | Compute (est.) |
 |------|----------------|------------|------------------------|----------|----------------|
-| **BERT** | **8.26 ms**/job | ~436k jobs/h | 0.57 MB / 0.29 M | **0.462** reply-match (val) | 7.5e7 FLOPs/job · ~9.1e9 FLOP/s |
-| **SLM** | **389 ms**/job (64 tok) | ~9.3k jobs/h | 0.63 MB / 0.32 M | **0.389** next-token (teacher-forced) | 5.8e7 FLOPs/job · ~1.5e8 FLOP/s |
-| **RAG** | **368 ms**/job | ~9.8k jobs/h | 1.19 MB / 0.62 M | **0.986** top-1 retrieval cosine | 3.4e8 FLOPs/job · ~9.3e8 FLOP/s |
+| **BERT** | **3.12 ms**/job | ~1.15M jobs/h | 1.27 MB / 0.66 M | **0.462** reply-match (val) | ~1.7e8 FLOPs/job |
+| **SLM** | **320 ms**/job (64 tok) | ~11.2k jobs/h | 2.04 MB / 1.07 M | **0.131** next-token (teacher-forced) | ~1.6e8 FLOPs/job |
+| **RAG** | **228 ms**/job | ~15.8k jobs/h | 3.31 MB / 1.73 M | **0.975** top-1 retrieval cosine | ~8.2e8 FLOPs/job |
 
-Notes: tiny from-scratch nets. BERT ~chance accuracy and weak SLM token accuracy are expected. RAG “accuracy” is retrieval similarity, not answer quality. FLOPs ≈ `2 · params · tokens` (back-of-envelope).
+Notes: BPE-3000 models (retrain after tokenizer change). BERT ~chance accuracy; SLM token acc dropped vs char-era (harder next-piece task). RAG “accuracy” is retrieval similarity, not answer quality. FLOPs ≈ `2 · params · tokens` (back-of-envelope).
 
 ### Cost model (server costs **X** $/hour)
 
@@ -303,11 +347,11 @@ Using the CPU latencies above (plug in your `X`):
 
 | Mode | L (s) | cost_per_job | jobs/hour | cost_per_hour |
 |------|-------|--------------|-----------|---------------|
-| BERT | 0.00826 | **X × 2.29e-6** | ≈ 436 059 | **X** |
-| SLM | 0.389 | **X × 1.08e-4** | ≈ 9 254 | **X** |
-| RAG | 0.368 | **X × 1.02e-4** | ≈ 9 782 | **X** |
+| BERT | 0.00312 | **X × 8.67e-7** | ≈ 1 153 846 | **X** |
+| SLM | 0.320 | **X × 8.90e-5** | ≈ 11 250 | **X** |
+| RAG | 0.228 | **X × 6.33e-5** | ≈ 15 789 | **X** |
 
-Example: if `X = $1.00 / h` → BERT ≈ **$0.000002**/job, SLM ≈ **$0.000108**/job, RAG ≈ **$0.000102**/job.  
+Example: if `X = $1.00 / h` → BERT ≈ **$0.000001**/job, SLM ≈ **$0.000089**/job, RAG ≈ **$0.000063**/job.  
 If `X = $0.50 / h`, halve those job costs. Continuous rent is always **X** per hour regardless of mode; mode only changes how many jobs you finish per dollar (`∝ 1/L`).
 
 ### GPU (CUDA) — measured on this machine
@@ -320,84 +364,94 @@ cargo run --release --features cuda -- bench --device gpu
 
 | Mode | Time (latency) | Throughput | Space (disk / params) | Accuracy | Compute (est.) |
 |------|----------------|------------|------------------------|----------|----------------|
-| **BERT** | **8.85 ms**/job | ~407k jobs/h | 0.57 MB / 0.29 M | **0.462** reply-match (val) | 7.5e7 FLOPs/job · ~8.5e9 FLOP/s |
-| **SLM** | **279 ms**/job (64 tok) | ~12.9k jobs/h | 0.63 MB / 0.32 M | **0.389** next-token (teacher-forced) | 5.8e7 FLOPs/job · ~2.1e8 FLOP/s |
-| **RAG** | **206 ms**/job | ~17.5k jobs/h | 1.19 MB / 0.62 M | **0.986** top-1 retrieval cosine | 3.4e8 FLOPs/job · ~1.7e9 FLOP/s |
+| **BERT** | **10.0 ms**/job | ~360k jobs/h | 1.27 MB / 0.66 M | **0.462** reply-match (val) | 1.7e8 FLOPs/job · ~1.7e10 FLOP/s |
+| **SLM** | **192 ms**/job (64 tok) | ~18.8k jobs/h | 2.04 MB / 1.07 M | **0.131** next-token (teacher-forced) | 1.6e8 FLOPs/job · ~8.6e8 FLOP/s |
+| **RAG** | **192 ms**/job | ~18.8k jobs/h | 3.31 MB / 1.73 M | **0.975** top-1 retrieval cosine | 8.2e8 FLOPs/job · ~4.3e9 FLOP/s |
 
-**CPU → GPU (same checkpoints):** SLM **389 → 279 ms** (~1.4×), RAG **368 → 206 ms** (~1.8×). BERT stays ~8–9 ms — these tiny nets are host/transfer-bound, not compute-bound.
+**CPU → GPU (same BPE checkpoints):** SLM **320 → 192 ms** (~1.7×), RAG **228 → 192 ms** (~1.2×). BERT CPU is already tiny; GPU overhead can dominate.
 
 Using the GPU latencies (plug in your `X`):
 
 | Mode | L (s) | cost_per_job | jobs/hour | cost_per_hour |
 |------|-------|--------------|-----------|---------------|
-| BERT | 0.00885 | **X × 2.46e-6** | ≈ 406 670 | **X** |
-| SLM | 0.279 | **X × 7.74e-5** | ≈ 12 917 | **X** |
-| RAG | 0.206 | **X × 5.73e-5** | ≈ 17 459 | **X** |
+| BERT | 0.0100 | **X × 2.78e-6** | ≈ 360 000 | **X** |
+| SLM | 0.192 | **X × 5.33e-5** | ≈ 18 750 | **X** |
+| RAG | 0.192 | **X × 5.33e-5** | ≈ 18 750 | **X** |
 
-Example: if `X = $1.00 / h` → BERT ≈ **$0.000002**/job, SLM ≈ **$0.000077**/job, RAG ≈ **$0.000057**/job.
+Example: if `X = $1.00 / h` → BERT ≈ **$0.000003**/job, SLM ≈ **$0.000053**/job, RAG ≈ **$0.000053**/job.
 
 **Toolkit note:** Keep **CUDA 12.9** first on PATH / `CUDA_PATH` for this project (Burn 0.18 / `cudarc`). CUDA **13.5** can stay installed for the driver/other tools, but pointing Burn at 13.5 alone fails `nvrtc` load. Details: [`docs/LEARNING.md`](docs/LEARNING.md#install-nvcc-cuda-toolkit-windows).
 
 ---
 
-## Sample runs (5 prompts × 3 modes, CPU)
+## Sample runs (5 prompts × 3 modes, CPU) — mark 3 (BPE)
 
-**Important:** prompts are **original `[user]` / `[assistant]` lines from `data.txt`** (in-distribution). Made-up external questions (“Write the next chapter about…”) are out of domain for this tiny from-scratch model and will look worse. Tokenizer is **character-level**. Device: `--device cpu`. Re-run: `.\scripts\sample_eval.ps1`.
+**Tokenizer:** from-scratch **BPE ~3000**. **Decode:** temperature **0.9** · top-k **40** · repetition **1.45** · frequency **1.15** · common-piece **1.25**.
 
-**Reading tip:** still a learning demo — expect weak SLM text and near-chance BERT `P(match)`. RAG’s best signal is **retrieval cosine** (often ~1.0 on exact dataset users).
+**3-way snapshots:** mark 1 [`README-before-decode-opt.md`](docs/README-before-decode-opt.md) (greedy/char) · mark 2 [`README-before-subword.md`](docs/README-before-subword.md) (T+top-k+penalties/char) · mark 3 **below** (same decode + **subword**).
+
+**Important:** prompts are **original `[user]` / `[assistant]` lines from `data.txt`**. Device: `--device cpu`. Re-run: `.\scripts\sample_eval.ps1` → `docs/sample_eval_raw.txt`.
+
+**Reading tip:** still a learning demo. Subword packs more meaning per token (prompts use **~40–60** ids vs **~140–190** char ids) and text looks more word-like, but coherence stays weak.
 
 ### BERT × 5 (reply-match scoring)
 
-Each input is `[CLS] user [SEP] reply [SEP]…` truncated to **128** tokens.
+Each input is `[CLS] user [SEP] reply [SEP]…` truncated to **128** tokens (BPE → fewer pieces than char).
 
 | # | Input (user, from dataset) | Input (reply, from dataset) | In tokens | Output |
 |---|----------------------------|-----------------------------|-----------|--------|
-| 1 | Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank. | Alice was beginning to get very tired of sitting by her sister on the bank… | 128 | P(match)=**0.421** · P(not)=0.579 |
-| 2 | Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions. | The Caterpillar and Alice looked at each other… languid, sleepy voice. | 128 | P(match)=**0.423** · P(not)=0.577 |
-| 3 | Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game. | There was a table set out under a tree… March Hare and the Hatter were having tea… | 128 | P(match)=**0.424** · P(not)=0.576 |
-| 4 | Summary of the previous chapter: Alice, who had never been to a court of justice before, finds herself in a peculiar court… The Knave of Hearts is accused of stealing tarts… | Here! cried Alice… tipped over the jury-box… | 128 | P(match)=**0.420** · P(not)=0.580 |
-| 5 | Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted. | As they entered they saw Dorian Gray… Schumann's Forest Scenes… | 128 | P(match)=**0.420** · P(not)=0.580 |
+| 1 | Write the opening chapter… Alice… bank. | Alice was beginning to get very tired… | 83 | P(match)=**0.439** · P(not)=0.561 |
+| 2 | Summary… White Rabbit… bottle… | The Caterpillar and Alice looked… | 91 | P(match)=**0.438** · P(not)=0.562 |
+| 3 | Summary… Fish-Footman… croquet… | There was a table set out under a tree… | 105 | P(match)=**0.441** · P(not)=0.559 |
+| 4 | Summary… court… King and Queen of Hearts… | Here! cried Alice… jury-box… | 96 | P(match)=**0.439** · P(not)=0.561 |
+| 5 | Summary… Lord Henry's influence on Dorian Gray… | As they entered they saw Dorian Gray… | 89 | P(match)=**0.427** · P(not)=0.573 |
 
-### SLM × 5 (generate)
+### SLM × 5 (generate) — BPE + decode opt
 
-Same **dataset user lines** as prompts. Output = **temperature / top-k** continuation (**64** new tokens when the prompt leaves room; sample table below was captured under older greedy defaults).
+| # | Input prompt (dataset) | In | Out | Output continuation (mark 3) |
+|---|------------------------|----|-----|------------------------------|
+| 1 | Write the opening chapter… Alice… bank. | 40 | 64 | `Write a novel where the ps on an man's d. A is rei` … wordy fragments |
+| 2 | Summary… White Rabbit… bottle… | 48 | 64 | `Write the Sat as blood in a smallantess. After they and his comrure…` |
+| 3 | Summary… Fish-Footman… croquet… | 63 | 64 | `Write the Cuss and he encountersvered by a ser of an conf own's young…` |
+| 4 | Summary… court… Hearts… | 49 | 64 | `Write a train the c is v and Passepartoutle who it The protagonist…` |
+| 5 | Summary… Dorian Gray… | 38 | 64 | `Write the stranges a novel and they` … `Tom Ss. The conversation about his love…` |
 
-| # | Input prompt (dataset) | In tokens | Out tokens | Output continuation |
-|---|------------------------|-----------|------------|---------------------|
-| 1 | Write the opening chapter… Alice… sister on a bank. | 159 | 64 | `and athe an an and a an an are and and a a an an an a and and a` |
-| 2 | Summary… Alice… White Rabbit… bottle labeled with no instructions. | 190 | 64 | `and ang the an are an and a…` |
-| 3 | Summary… Fish-Footman and Frog-Footman… croquet game. | 186 | 64 | `Sus are and and are are an and and a are are an and ar are are a` |
-| 4 | Summary… court… King and Queen of Hearts… | 192 | 64 | (long prompt; truncated to leave gen room — babble like the others) |
-| 5 | Summary… Lord Henry's influence on Dorian Gray… | 138 | 64 | `Sand and an a are an and athe an an and a an and a an are and an` |
+### RAG + boss × 5 — BPE + decode opt
 
-### RAG + boss × 5 (retrieve → **Briefing** → SLM auto-generate)
+| # | Input prompt (dataset) | Top-1 | In | Out | Gen ms | New text after Briefing (mark 3) |
+|---|------------------------|-------|----|-----|--------|----------------------------------|
+| 1 | Alice… bank. | **0.99** | 179 | 64 | 1643 | `Write the forest. Tom and they meets homeon a youngiti…` |
+| 2 | White Rabbit… bottle… | **1.00** | 177 | 64 | 1565 | `Write a novel in which about his fellow Toming Sated…` |
+| 3 | Fish-Footman… croquet… | **1.00** | 163 | 64 | 1127 | `Write a novel where he feelsit in chary…` / `Write his journeyisver…` |
+| 4 | Court of justice… | **0.99** | 189 | 64 | 1717 | (retrieval drifted) `…conversation. They be arounds Foggs…` |
+| 5 | Dorian Gray… | **0.99** | 183 | 64 | 1918 | `Write a new his conversation on their nighted… Sibyl…` |
 
-Same five **dataset** prompts. Boss assistant seed is labeled **`Briefing`**. SLM runs automatically.
+### 3-way SLM text (same Alice opening prompt)
 
-| # | Input prompt (dataset) | Top-1 | In | Out | Gen ms | Briefing seed | New text after Briefing |
-|---|------------------------|-------|----|-----|--------|---------------|-------------------------|
-| 1 | Write the opening chapter… Alice… bank. | **1.000** | 192 | 64 | 813 | `Briefing` + Alice tired on the bank… | `e and and an an and and an and are are an and ar a an and and an` |
-| 2 | Summary… White Rabbit… bottle… | **1.000** | 192 | 64 | 807 | `Briefing` + Caterpillar… | `e and athe a and and and and a are are and ang and an and and an` |
-| 3 | Summary… Fish-Footman… croquet… | **1.000** | 192 | 64 | 790 | `Briefing` + tea under a tree… | `nd an and are are an and and a are are an and ar are an an and a` |
-| 4 | Summary… court of justice… | **1.000** | 192 | 64 | 847 | `Briefing` + top match clip… | `nd an a the an a and and and t a a are an the ar are an and are` |
-| 5 | Summary… Dorian Gray… | **1.000** | 192 | 64 | 858 | `Briefing` + Dorian at the piano… | `ang are and and and and and a are an and and ar are an and and` |
+| Mark | Setup | Prompt tokens | Sample continuation |
+|------|-------|---------------|---------------------|
+| 1 | char + greedy-era | ~159 | `and athe an an and a an an are and and a…` |
+| 2 | char + T/top-k/penalties | ~159 | `hesiaro cud, wumentolmply,ak'fy.-ig…` |
+| 3 | **BPE-3000** + T/top-k/penalties | **~40** | `Write a novel where the ps on an man's d…` |
 
-### Comparison across modes (same dataset lines)
+Takeaway: mark 2 stops the `and`-lock; mark 3 emits **word-ish** pieces and shorter prompts for the same text. Still not coherent literature.
 
-| Theme (dataset) | BERT P(match) | SLM in→out | SLM text | RAG top-1 | RAG in→out | Notes |
-|-----------------|---------------|------------|----------|-----------|------------|-------|
-| Alice opening chapter | 0.421 | 159 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
-| White Rabbit / bottle | 0.423 | 190 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
-| Fish/Frog Footman | 0.424 | 186 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
-| Court / Hearts | 0.420 | 192 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
-| Dorian Gray | 0.420 | 138 → 64 | babble | **1.000** | 192 → 64 | Exact user retrieve |
-| **Average** | **0.422** | — | weak | **1.000** | **192 → 64** | Prefer dataset quotes; external prompts are unfair |
+### Comparison across modes (mark 3)
+
+| Theme (dataset) | BERT P(match) | SLM in→out | SLM text | RAG top-1 | RAG in→out |
+|-----------------|---------------|------------|----------|-----------|------------|
+| Alice opening | 0.439 | 40 → 64 | word fragments | **0.99** | 179 → 64 |
+| White Rabbit | 0.438 | 48 → 64 | word fragments | **1.00** | 177 → 64 |
+| Footmen | 0.441 | 63 → 64 | word fragments | **1.00** | 163 → 64 |
+| Court / Hearts | 0.439 | 49 → 64 | word fragments | **0.99** | 189 → 64 |
+| Dorian Gray | 0.427 | 38 → 64 | word fragments | **0.99** | 183 → 64 |
+| **Average** | **0.437** | — | subword babble | **~0.99** | — |
 
 | Mode | What “output” means | Typical in / out | Best signal |
 |------|---------------------|------------------|-------------|
-| **BERT** | Softmax scores | 128 / — | ~0.42 (still near chance) |
-| **SLM** | Greedy continuation | ~140–190 / 64 | Babble; keep prompts short enough for gen budget |
-| **RAG+boss** | `Briefing` seed + auto SLM | 192 / 64 | Top-1 **1.0** on these exact users; generation still weak |
+| **BERT** | Softmax scores | ~80–105 / — | ~0.44 (still near chance) |
+| **SLM** | Temp + top-k over BPE pieces | ~40–60 / 64 | Word-like noise; not locked `and and…` |
+| **RAG+boss** | `Briefing` + auto SLM | ~160–190 / 64 | Retrieval strong; generation still weak |
 
 ---
 
@@ -473,15 +527,17 @@ Flags: `--device cpu|gpu`, `--data`, `--prompt`, `--top-k`, `--out`, `--user`, `
 
 ```text
 src/
-  shared/     data, tokenizer, pairs, chat format, config
+  shared/     data, BPE tokenizer (~3000), pairs, chat format, config
   backend/    cpu.rs (NdArray) · gpu.rs (Cuda)
   bert/       encoder + CLS embeddings + match head
-  slm/        causal LM
+  slm/        causal LM (T + top-k + penalties)
   rag/        index + RagSession (Briefing → SLM continue, hot REPL)
   dump.rs / bench.rs / main.rs
 docs/LEARNING.md
+docs/README-before-decode-opt.md   # mark 1 (greedy / char)
+docs/README-before-subword.md      # mark 2 (decode opt / char)
 data.parquet / data.txt
-checkpoints/
+checkpoints/  tokenizer + bert + slm
 ```
 
 ---

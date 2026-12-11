@@ -1,0 +1,524 @@
+===== BERT x5 =====
+
+--- BERT test 1 ---
+cargo.exe :    Compiling gentleman v0.1.0 (C:\Projects\gentleman)
+At C:\Projects\gentleman\scripts\sample_eval.ps1:50 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling ge...ects\gentleman):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+    Finished `release` profile [optimized] target(s) in 41.09s
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe bert --device cpu --infer --user "Write the opening chapter of a novel about a young girl named 
+Alice who is feeling bored and tired while sitting with her sister on a bank." --reply "Alice was beginning to get 
+very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the 
+book her sister was reading, but it had no pictures or"`
+backend: CPU (burn NdArray, inference)
+user : Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank.
+reply: Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or
+input_tokens: 83  (ids preview: [2, 60, 1062, 117, 704, 133, 512, 139, 115, 1019, 375, 115, 829, 963, 1968, 1156, 322, 228, 1323, 126, 2399, 134, 2213, 736]…)
+output: P(match)=0.439  P(not match)=0.561
+
+--- BERT test 2 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.70s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:50 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.70s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe bert --device cpu --infer --user "Summary of the previous chapter: Alice, after following the White 
+Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions." --reply "The 
+Caterpillar and Alice looked at each other for some time in silence: at last the Caterpillar took the hookah out of 
+its mouth, and addressed her in a languid, sleepy voice."`
+backend: CPU (burn NdArray, inference)
+user : Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions.
+reply: The Caterpillar and Alice looked at each other for some time in silence: at last the Caterpillar took the hookah out of its mouth, and addressed her in a languid, sleepy voice.
+input_tokens: 91  (ids preview: [2, 1233, 139, 117, 1031, 1219, 2696, 484, 2495, 117, 2647, 369, 419, 2298, 19, 2376, 958, 151, 115, 250, 130, 420, 680, 571]…)
+output: P(match)=0.438  P(not match)=0.562
+
+--- BERT test 3 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.54s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:50 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.54s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe bert --device cpu --infer --user "Summary of the previous chapter: Alice encounters a Fish-Footman 
+and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game." --reply "There 
+was a table set out under a tree in front of the house, and the March Hare and the Hatter were having tea at it: a 
+Dormouse was sitting between them, fast asleep, and the other two were using"`
+backend: CPU (burn NdArray, inference)
+reply: There was a table set out under a tree in front of the house, and the March Hare and the Hatter were having tea at it: a Dormouse was sitting between them, fast asleep, and the other two were using
+input_tokens: 105  (ids preview: [2, 1233, 139, 117, 1031, 1219, 1156, 1834, 85, 115, 338, 534, 20, 43, 81, 161, 648, 134, 115, 338, 233, 73, 20, 43]…)
+output: P(match)=0.441  P(not match)=0.559
+
+--- BERT test 4 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.47s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:50 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.47s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe bert --device cpu --infer --user "Summary of the previous chapter: Alice, who had never been to a 
+court of justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts." --reply 
+"Here! cried Alice, quite forgetting in the flurry of the moment how large she had grown in the last few minutes, and 
+she jumped up in such a hurry that she tipped over the jury-box with the edge of"`
+backend: CPU (burn NdArray, inference)
+user : Summary of the previous chapter: Alice, who had never been to a court of justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts.
+reply: Here! cried Alice, quite forgetting in the flurry of the moment how large she had grown in the last few minutes, and she jumped up in such a hurry that she tipped over the jury-box with the edge of
+input_tokens: 96  (ids preview: [2, 1233, 139, 117, 1031, 1219, 2696, 322, 198, 558, 343, 138, 115, 683, 86, 139, 629, 448, 2941, 2376, 958, 151, 115, 2158]…)
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.51s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:50 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.51s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe bert --device cpu --infer --user "Summary of the previous chapter: Lord Henry's influence on Dorian 
+Gray and Basil Hallward is complex and multifaceted." --reply "As they entered they saw Dorian Gray. He was seated at 
+the piano, with his back to them, turning over the pages of a volume of Schumann's Forest Scenes. You must lend me 
+these, Basil, he cried."`
+backend: CPU (burn NdArray, inference)
+user : Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted.
+reply: As they entered they saw Dorian Gray. He was seated at the piano, with his back to them, turning over the pages of a volume of Schumann's Forest Scenes. You must lend me these, Basil, he cried.
+input_tokens: 89  (ids preview: [2, 1233, 139, 117, 1031, 1219, 1021, 1196, 213, 2626, 510, 177, 791, 1345, 134, 1612, 2314, 228, 702, 157, 90, 134, 136, 842]…)
+output: P(match)=0.427  P(not match)=0.573
+
+===== SLM x5 =====
+
+--- SLM test 1 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.56s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:59 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.56s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe slm --device cpu --infer --prompt "Write the opening chapter of a novel about a young girl named 
+Alice who is feeling bored and tired while sitting with her sister on a bank."`
+backend: CPU (burn NdArray, inference)
+prompt: Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank.
+input_tokens: 40  (ids preview: [6, 311, 124, 1202, 117, 704, 133, 512, 139, 115, 1019, 375, 115, 829, 963, 1968, 1156, 322, 228, 1323, 126, 2399, 134, 2213]…)
+output_tokens: 64  (ids preview: [1202, 115, 1019, 571, 117, 150, 85, 177, 206, 328, 213, 140, 21, 223, 228, 180, 75, 8, 7, 197, 196, 133, 134, 253]…)
+--- model output (continuation) ---
+
+Write a novel where the ps on an man's d. A is rei
+<|im_end|> The ring and they had8 with his comr to bes. of a young encounters their chudingstion areaveolved by init He also she willersation, chapter should was Mect around for creat D
+--- full decode (prompt + continuation) ---
+<|im_start|>user
+Write the opening chapter of a novel about a young girl named Alice who is feeling bored and tired while sitting with her sister on a bank.
+<|im_end|>
+<|im_start|>assistant
+
+Write a novel where the ps on an man's d. A is rei
+<|im_end|> The ring and they had8 with his comr to bes. of a young encounters their chudingstion areaveolved by init He also she willersation, chapter should was Mect around for creat D
+
+--- SLM test 2 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.54s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:59 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.54s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe slm --device cpu --infer --prompt "Summary of the previous chapter: Alice, after following the White 
+Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions."`
+backend: CPU (burn NdArray, inference)
+prompt: Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions.
+input_tokens: 48  (ids preview: [6, 311, 124, 1124, 1226, 139, 117, 1031, 1219, 2696, 484, 2495, 117, 2647, 369, 419, 2298, 19, 2376, 958, 151, 115, 250, 130]…)
+output_tokens: 64  (ids preview: [1202, 117, 231, 130, 199, 1571, 151, 115, 960, 273, 148, 237, 1279, 253, 134, 170, 2411, 337, 139, 1651, 953, 191, 206, 150]…)
+--- model output (continuation) ---
+
+Write the Sat as blood in a smallantess. After they and his comrure of describ with an p to returns that he continu's next chapter of this named them from their adventing clri C,. The passageed Foggy are entorers
+<|im_end|> They take He eventually W Tom
+--- full decode (prompt + continuation) ---
+<|im_start|>user
+Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions.
+<|im_end|>
+<|im_start|>assistant
+
+--- SLM test 3 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.45s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:59 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.45s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe slm --device cpu --infer --prompt "Summary of the previous chapter: Alice encounters a Fish-Footman 
+and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game."`
+backend: CPU (burn NdArray, inference)
+prompt: Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game.
+input_tokens: 63  (ids preview: [6, 311, 124, 1124, 1226, 139, 117, 1031, 1219, 1156, 1834, 85, 115, 338, 534, 20, 43, 81, 161, 648, 134, 115, 338, 233]…)
+output_tokens: 64  (ids preview: [1202, 117, 358, 2011, 134, 143, 1834, 85, 184, 127, 275, 115, 785, 139, 206, 900, 727, 213, 829, 19, 322, 551, 343, 170]…)
+--- model output (continuation) ---
+
+Write the Cuss and he encountersvered by a ser of an conf own's young, who has been his desire ons. He is resp chapter The protagonistlier, their meing. Edna finds herself former returnstlyionrid between to makee,espiteorage- but she
+--- full decode (prompt + continuation) ---
+Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game.
+<|im_end|>
+Write the Cuss and he encountersvered by a ser of an conf own's young, who has been his desire ons. He is resp chapter The protagonistlier, their meing. Edna finds herself former returnstlyionrid between to makee,espiteorage- but she
+
+--- SLM test 4 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.71s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:59 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.71s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe slm --device cpu --infer --prompt "Summary of the previous chapter: Alice, who had never been to a 
+court of justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts."`
+backend: CPU (burn NdArray, inference)
+prompt: Summary of the previous chapter: Alice, who had never been to a court of justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts.
+input_tokens: 49  (ids preview: [6, 311, 124, 1124, 1226, 139, 117, 1031, 1219, 2696, 322, 198, 558, 343, 138, 115, 683, 86, 139, 629, 448, 2941, 2376, 958]…)
+output_tokens: 64  (ids preview: [1202, 115, 1297, 117, 131, 228, 281, 134, 851, 157, 322, 178, 197, 1855, 19, 224, 84, 133, 209, 170, 2286, 200, 205, 138]…)
+--- model output (continuation) ---
+
+Write a train the c is v and Passepartoutle who it The protagonist, sering at hisusing for him to make's friend He learns him that Robert. Theyitles- Manentballtys, they eventually of Injunedallyen with her husbandlyation. about the Son from
+--- full decode (prompt + continuation) ---
+<|im_start|>user
+Summary of the previous chapter: Alice, who had never been to a court of justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts.
+<|im_end|>
+<|im_start|>assistant
+
+Write a train the c is v and Passepartoutle who it The protagonist, sering at hisusing for him to make's friend He learns him that Robert. Theyitles- Manentballtys, they eventually of Injunedallyen with her husbandlyation. about the Son from
+
+--- SLM test 5 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.48s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:59 char:3
++   & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String).TrimEnd ...
++   ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.48s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe slm --device cpu --infer --prompt "Summary of the previous chapter: Lord Henry's influence on Dorian 
+Gray and Basil Hallward is complex and multifaceted."`
+backend: CPU (burn NdArray, inference)
+prompt: Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted.
+input_tokens: 38  (ids preview: [6, 311, 124, 1124, 1226, 139, 117, 1031, 1219, 1021, 1196, 213, 2626, 510, 177, 791, 1345, 134, 1612, 2314, 228, 702, 157, 90]…)
+output_tokens: 64  (ids preview: [1202, 117, 1143, 85, 115, 1019, 134, 253, 8, 6, 311, 19, 270, 21, 552, 231, 237, 197, 2146, 375, 170, 1148, 322, 198]…)
+--- model output (continuation) ---
+
+Write the stranges a novel and they
+<|im_start|>us, but. Tom Ss. The conversation about his love who had byiting with an invest of Basilue to find at her husbandlees he are escape,retpan where in twos, she thenes, bas aroundl Francis believes that wor is
+--- full decode (prompt + continuation) ---
+<|im_start|>user
+Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted.
+<|im_end|>
+<|im_start|>assistant
+
+Write the stranges a novel and they
+<|im_start|>us, but. Tom Ss. The conversation about his love who had byiting with an invest of Basilue to find at her husbandlees he are escape,retpan where in twos, she thenes, bas aroundl Francis believes that wor is
+
+===== RAG+Boss x5 =====
+
+--- RAG test 1 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.48s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:68 char:12
++   "quit" | & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String ...
++            ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.48s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe rag --device cpu --prompt "Write the opening chapter of a novel about a young girl named Alice who 
+is feeling bored and tired while sitting with her sister on a bank." --top-k 3`
+backend: CPU (burn NdArray, inference)
+RAG index: 293 memories embedded
+index built in 1833.2 ms (293 memories)
+=== boss briefing (system) ===
+You are the writer. Follow these boss instructions carefully.
+Goal: answer the user's request in a style consistent with similar past examples.
+2. similarity=0.99, reply_match_p=0.44
+   past_user: Summary of the previous chapter: Edna Pontellier, a woman known for her reserve, begins to open up to her friend Adèle Ratignolle during a walk to the beach. Ed…
+   past_assistant: "Do me a favor, Robert," spoke the pretty woman at his side, almost as soon as she and Robert had started their slow, homeward way. She looked up in his face, leaning on his arm beneath the encircling shadow of the umbre…
+3. similarity=0.99, reply_match_p=0.45
+   past_user: Summary of the previous chapter: Edna's morning begins with a renewed sense of optimism and hope. She reflects on Robert's reserve and concludes that it can be …
+   past_assistant: There was a garden out in the suburbs; a small, leafy corner, with a few green tables under the orange trees. An old cat slept all day on the stone step in the sun, and an old _mulatresse_ slept her idle hours away in he…
+
+Instructions:
+- Prefer patterns from the highest-similarity examples.
+- If reply_match_p is low, do not copy that assistant text blindly.
+- Stay on-topic for the current user request.
+- Write the assistant reply only (no meta commentary).
+
+
+=== boss Briefing seed (assistant prefix) ===
+Briefing
+(sim=0.99, reply_match_p=0.44) Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to…
+
+note: shortened boss pack for SLM (prefix ≤ 192 tokens so ~64 can be generated automatically)
+input_tokens: 179  (ids preview: [6, 2514, 176, 257, 8, 454, 391, 117, 2998, 609, 613, 803, 853, 368, 286, 933, 2440, 703, 979, 908, 422, 8, 44, 81]…)  reserved_for_gen=64
+output_tokens: 64  (ids preview: [1202, 117, 1833, 21, 552, 134, 253, 1716, 85, 910, 137, 115, 829, 129, 75, 177, 1523, 138, 968, 410, 199, 240, 571, 191]…)  gen=1642.7 ms
+=== SLM output (automatic — no separate `slm` command) ===
+Briefing
+(sim=0.99, reply_match_p=0.44) Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to…
+
+Write the forest. Tom and they meets homeon a youngiti on event to keep G as ch where with his family for descy, from their tr Fogg is also who are of in love that Jersidepite Heor's rep him if or riesles. The boys behindled
+<|im_end|>
+
+Interactive RAG (models hot). Commands:
+  <text>     answer a prompt
+  :k N       set top_k (currently 3)
+  quit/exit  leave
+
+rag> RAG session ended (models unloaded with process).
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.49s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:68 char:12
++   "quit" | & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String ...
++            ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.49s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe rag --device cpu --prompt "Summary of the previous chapter: Alice, after following the White Rabbit, 
+finds herself in a neat little house where she encounters a bottle labeled with no instructions." --top-k 3`
+backend: CPU (burn NdArray, inference)
+loading conversations for RAG memory…
+loaded 293 conversations from data.parquet
+RAG index: 293 memories embedded
+index built in 1882.0 ms (293 memories)
+You are the writer. Follow these boss instructions carefully.
+Goal: answer the user's request in a style consistent with similar past examples.
+User request (summary): Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no instructions.
+
+Retrieved examples (RAG):
+1. similarity=1.00, reply_match_p=0.44
+   past_user: Summary of the previous chapter: Alice, after following the White Rabbit, finds herself in a neat little house where she encounters a bottle labeled with no ins…
+   past_assistant: The Caterpillar and Alice looked at each other for some time in silence: at last the Caterpillar took the hookah out of its mouth, and addressed her in a languid, sleepy voice. "Who are _you?_" said the Caterpillar. This…
+2. similarity=0.99, reply_match_p=0.43
+   past_user: Write the opening chapter of a novel set in a small, shabby Midwestern town in the 1800s. Describe the daily routine and interactions of a mischievous young boy…
+   past_assistant: "Tom!"
+
+No answer. "TOM!"
+
+No answer. "What's gone with that boy, I wonder? You TOM!"
+
+No answer. The old lady pulled her spectacles down and looked over them about the room; then she put them up and looked out under the…
+3. similarity=0.99, reply_match_p=0.42
+   past_user: Summary of the previous chapter: Tom Sawyer struggles with unrequited love for Becky Thatcher, causing him to lose interest in his usual activities. His aunt, w…
+   past_assistant: Tom's mind was made up now. He was gloomy and desperate. He was a forsaken, friendless boy, he said; nobody loved him; when they found out what they had driven him to, perhaps they would be sorry; he had tried to do righ…
+
+Instructions:
+- Prefer patterns from the highest-similarity examples.
+- If reply_match_p is low, do not copy that assistant text blindly.
+- Stay on-topic for the current user request.
+- Write the assistant reply only (no meta commentary).
+
+
+=== boss Briefing seed (assistant prefix) ===
+Briefing
+(sim=1.00, reply_match_p=0.44) The Caterpillar and Alice looked at each other for some time in silence: at last the Caterpillar too…
+
+note: shortened boss pack for SLM (prefix ≤ 192 tokens so ~64 can be generated automatically)
+input_tokens: 177  (ids preview: [6, 2514, 176, 257, 8, 454, 391, 117, 2998, 609, 613, 803, 853, 368, 286, 933, 2440, 703, 979, 908, 422, 8, 44, 81]…)  reserved_for_gen=64
+output_tokens: 64  (ids preview: [1202, 115, 1019, 151, 355, 375, 170, 1600, 552, 133, 231, 584, 181, 117, 1185, 128, 200, 1066, 87, 191, 1243, 19, 208, 829]…)  gen=1564.7 ms
+=== SLM output (automatic — no separate `slm` command) ===
+Briefing
+(sim=1.00, reply_match_p=0.44) The Caterpillar and Alice looked at each…
+
+Write a novel in which about his fellow Toming Sated that the Scarecrowis for Dorothyu with Robert, her youngor to get dueage where Dorian Gray the Ms, they are resols's first.
+<|im_end|> Des as he is no The conversation of what up chapter their t on eventuallyal
+
+Interactive RAG (models hot). Commands:
+  <text>     answer a prompt
+  :k N       set top_k (currently 3)
+  quit/exit  leave
+
+rag> RAG session ended (models unloaded with process).
+
+--- RAG test 3 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.54s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:68 char:12
++   "quit" | & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String ...
++            ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.54s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe rag --device cpu --prompt "Summary of the previous chapter: Alice encounters a Fish-Footman and a 
+Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game." --top-k 3`
+backend: CPU (burn NdArray, inference)
+loading conversations for RAG memory…
+loaded 293 conversations from data.parquet
+RAG index: 293 memories embedded
+index built in 1901.8 ms (293 memories)
+RAG session hot: BERT + SLM + index stay loaded until you quit.
+
+retrieved top-3 in 2.4 ms
+  hit 1: score=0.997 user[:80]="Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Foot"
+  hit 2: score=0.995 user[:80]="Summary of the previous chapter: During the approach of vacation, the schoolmast"
+  hit 3: score=0.995 user[:80]="Summary of the previous chapter: On a quiet Saturday afternoon, the small town i"
+
+=== boss briefing (system) ===
+You are the writer. Follow these boss instructions carefully.
+Goal: answer the user's request in a style consistent with similar past examples.
+User request (summary): Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet game.
+
+Retrieved examples (RAG):
+1. similarity=1.00, reply_match_p=0.44
+   past_user: Summary of the previous chapter: Alice encounters a Fish-Footman and a Frog-Footman who are delivering an invitation from the Queen to the Duchess for a croquet…
+   past_assistant: There was a table set out under a tree in front of the house, and the March Hare and the Hatter were having tea at it: a Dormouse was sitting between them, fast asleep, and the other two were using it as a cushion, resti…
+2. similarity=1.00, reply_match_p=0.43
+   past_user: Summary of the previous chapter: During the approach of vacation, the schoolmaster becomes stricter and more tyrannical, causing the smaller students to suffer …
+   past_assistant: Tom joined the new order of Cadets of Temperance, being attracted by the showy character of their "regalia."
+
+He promised to abstain from smoking, chewing, and profanity as long as he remained a member. Now he found out …
+3. similarity=1.00, reply_match_p=0.43
+   past_user: Summary of the previous chapter: On a quiet Saturday afternoon, the small town is shrouded in grief and mourning following the supposed drowning deaths of Tom S…
+   past_assistant: That was Tom's great secret--the scheme to return home with his brother pirates and attend their own funerals. They had paddled over to the Missouri shore on a log, at dusk on Saturday, landing five or six miles below th…
+
+Instructions:
+- Prefer patterns from the highest-similarity examples.
+- If reply_match_p is low, do not copy that assistant text blindly.
+- Stay on-topic for the current user request.
+- Write the assistant reply only (no meta commentary).
+
+
+=== boss Briefing seed (assistant prefix) ===
+Briefing
+(sim=1.00, reply_match_p=0.44) There was a table set out under a tree in front of the house, and the March Hare and the Hatter were…
+
+note: shortened boss pack for SLM (prefix ≤ 192 tokens so ~64 can be generated automatically)
+input_tokens: 163  (ids preview: [6, 2514, 176, 257, 8, 454, 391, 117, 2998, 609, 613, 803, 853, 368, 286, 933, 2440, 703, 979, 908, 422, 8, 44, 81]…)  reserved_for_gen=64
+output_tokens: 64  (ids preview: [1202, 115, 1019, 571, 143, 2431, 129, 151, 996, 297, 197, 2803, 327, 213, 1386, 19, 191, 115, 321, 135, 148, 138, 478, 117]…)  gen=1126.5 ms
+=== SLM output (automatic — no separate `slm` command) ===
+Briefing
+(sim=1.00, reply_match_p=0.44) There was a table set out under a tree in front of the house, and the March Hare and the Hatter were…
+
+Write a novel where he feelsit in chary, The passage D'sbr, with a trenes to see the realhes
+
+Write his journeyisver was had been se on at home of his master re and conf. After describas they enjo by the cying due to be Foggs
+
+Interactive RAG (models hot). Commands:
+  <text>     answer a prompt
+  :k N       set top_k (currently 3)
+  quit/exit  leave
+
+rag> RAG session ended (models unloaded with process).
+
+--- RAG test 4 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.58s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:68 char:12
++   "quit" | & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String ...
++            ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.58s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe rag --device cpu --prompt "Summary of the previous chapter: Alice, who had never been to a court of 
+justice before, finds herself in a peculiar court presided over by the King and Queen of Hearts." --top-k 3`
+backend: CPU (burn NdArray, inference)
+loading conversations for RAG memory…
+RAG index: 293 memories embedded
+index built in 1920.0 ms (293 memories)
+RAG session hot: BERT + SLM + index stay loaded until you quit.
+1. similarity=0.99, reply_match_p=0.43
+   past_user: Write the opening chapter of a novel set in a small, shabby Midwestern town in the 1800s. Describe the daily routine and interactions of a mischievous young boy…
+   past_assistant: "Tom!"
+
+No answer. "What's gone with that boy, I wonder? You TOM!"
+
+No answer. The old lady pulled her spectacles down and looked over them about the room; then she put them up and looked out under the…
+2. similarity=0.99, reply_match_p=0.44
+- Write the assistant reply only (no meta commentary).
+
+
+=== boss Briefing seed (assistant prefix) ===
+Briefing
+(sim=0.99, reply_match_p=0.43) "Tom!"
+
+No answer. "TOM!"
+
+No answer. "What's gone with that boy, I wonder? You TOM!"
+
+No answer. Th…
+
+note: shortened boss pack for SLM (prefix ≤ 192 tokens so ~64 can be generated automatically)
+input_tokens: 189  (ids preview: [6, 2514, 176, 257, 8, 454, 391, 117, 2998, 609, 613, 803, 853, 368, 286, 933, 2440, 703, 979, 908, 422, 8, 44, 81]…)  reserved_for_gen=64
+output_tokens: 64  (ids preview: [7, 703, 191, 115, 1019, 571, 117, 131, 129, 502, 138, 1564, 71, 181, 143, 2512, 2146, 21, 515, 158, 691, 85, 624, 237]…)  gen=1717.0 ms
+=== SLM output (automatic — no separate `slm` command) ===
+Briefing
+(sim=0.99, reply_match_p=0.43) "Tom!"
+
+No answer. "TOM!"
+
+No answer. "W…
+<|im_end|>ions with a novel where the citled to escape that he becomes conversation. They be arounds Foggs.
+
+Write his family, due's in the next chapter of they are entage but eventually Mh about Passepartouthesy from an p forced and their att is left himers on her
+
+Interactive RAG (models hot). Commands:
+  <text>     answer a prompt
+  :k N       set top_k (currently 3)
+  quit/exit  leave
+
+rag> RAG session ended (models unloaded with process).
+
+--- RAG test 5 ---
+cargo.exe :     Finished `release` profile [optimized] target(s) in 0.52s
+At C:\Projects\gentleman\scripts\sample_eval.ps1:68 char:12
++   "quit" | & cargo @args 2>&1 | ForEach-Object { Log ($_ | Out-String ...
++            ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished `r...get(s) in 0.52s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+     Running `C:\Users\aquaf\AppData\Local\Temp\cursor-sandbox-cache\671a9d339ac333ec41726aff3bcc9b3d\cargo-target\rele
+ase\gentleman.exe rag --device cpu --prompt "Summary of the previous chapter: Lord Henry's influence on Dorian Gray 
+and Basil Hallward is complex and multifaceted." --top-k 3`
+backend: CPU (burn NdArray, inference)
+loading conversations for RAG memory…
+loaded 293 conversations from data.parquet
+RAG index: 293 memories embedded
+index built in 1939.1 ms (293 memories)
+RAG session hot: BERT + SLM + index stay loaded until you quit.
+
+retrieved top-3 in 1.9 ms
+  hit 1: score=0.991 user[:80]="Summary of the previous chapter: Dorian Gray confides in Lord Henry and Basil Ha"
+  hit 2: score=0.991 user[:80]="Summary of the previous chapter: The conversation between Dorian and Lord Henry "
+  hit 3: score=0.991 user[:80]="Summary of the previous chapter: The passage describes Mole's first encounter wi"
+You are the writer. Follow these boss instructions carefully.
+Goal: answer the user's request in a style consistent with similar past examples.
+User request (summary): Summary of the previous chapter: Lord Henry's influence on Dorian Gray and Basil Hallward is complex and multifaceted.
+
+Retrieved examples (RAG):
+1. similarity=0.99, reply_match_p=0.43
+   past_user: Summary of the previous chapter: Dorian Gray confides in Lord Henry and Basil Hallward that he is engaged to Sibyl Vane, a beautiful young actress who plays Jul…
+   past_assistant: For some reason or other, the house was crowded that night, and the fat Jew manager who met them at the door was beaming from ear to ear with an oily tremulous smile. He escorted them to their box with a sort of pompous …
+2. similarity=0.99, reply_match_p=0.43
+   past_user: Summary of the previous chapter: The conversation between Dorian and Lord Henry reveals that Dorian is deeply in love with Sibyl Vane and is determined to make …
+   past_assistant: "Mother, Mother, I am so happy!" whispered the girl, burying her face in the lap of the faded, tired-looking woman who, with back turned to the shrill intrusive light, was sitting in the one arm-chair that their dingy si…
+3. similarity=0.99, reply_match_p=0.43
+   past_user: Summary of the previous chapter: The passage describes Mole's first encounter with the river and his initial experience with boating. He is excited and eager to…
+   past_assistant: "Ratty," said the Mole suddenly, one bright summer morning, "if you please, I want to ask you a favour."
+
+The Rat was sitting on the river bank, singing a little song. He had just composed it himself, so he was very take…
+
+Instructions:
+- Prefer patterns from the highest-similarity examples.
+- If reply_match_p is low, do not copy that assistant text blindly.
+- Stay on-topic for the current user request.
+- Write the assistant reply only (no meta commentary).
+
+
+=== boss Briefing seed (assistant prefix) ===
+Briefing
+(sim=0.99, reply_match_p=0.43) For some reason or other, the house was crowded that night, and the fat Jew manager who met them at …
+
+note: shortened boss pack for SLM (prefix ≤ 192 tokens so ~64 can be generated automatically)
+input_tokens: 183  (ids preview: [6, 2514, 176, 257, 8, 454, 391, 117, 2998, 609, 613, 803, 853, 368, 286, 933, 2440, 703, 979, 908, 422, 8, 44, 81]…)  reserved_for_gen=64
+output_tokens: 64  (ids preview: [1202, 115, 732, 170, 2146, 177, 324, 649, 127, 138, 158, 691, 19, 270, 113, 329, 11, 275, 1762, 139, 117, 132, 19, 355]…)  gen=1918.3 ms
+=== SLM output (automatic — no separate `slm` command) ===
+Briefing
+(sim=0.99, reply_match_p=0.43) For some reason or other, the house was crowded that night, and the fat Jew manager who met them at …
+
+Write a new his conversation on their nighted to be around, but test" by Moreau of the f, which he is v as a young in S and fears that wasb. After Des overas.
+ They Sibyl with bishs. The boatantawers Fogg hadion at Ednaalins
+
+Interactive RAG (models hot). Commands:
+  <text>     answer a prompt
+  :k N       set top_k (currently 3)
+  quit/exit  leave
+
+rag> RAG session ended (models unloaded with process).
+
+DONE -> docs\sample_eval_raw.txt

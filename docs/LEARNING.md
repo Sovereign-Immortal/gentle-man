@@ -17,7 +17,7 @@ Assumes you are in the repo root (folder that contains `Cargo.toml` and `data.pa
 - **GPU (optional):** NVIDIA driver **and** CUDA Toolkit **12.6–12.9** (prefer **12.9**). Toolkit **13.x alone** is not enough for Burn 0.18 — see [Install `nvcc`](#install-nvcc-cuda-toolkit-windows)
 - Windows CUDA builds often need [MSVC Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (C++ linker)
 
-**Hardware (default tiny models ~0.3M params each)**
+**Hardware (default tiny models ~0.7–1.1M params with BPE-3000)**
 
 | | CPU modes | GPU modes |
 |---|-----------|-----------|
@@ -37,7 +37,7 @@ Assumes you are in the repo root (folder that contains `Cargo.toml` and `data.pa
 
 Also summarized at the top of [`README.md`](../README.md#system-requirements-models--modes).
 
-**Checkpoint sizes (this repo):** BERT **0.57 MB**, SLM **0.63 MB**, tokenizer ~**0.003 MB**, all ≈ **1.20 MB**. Sample prompt I/O tables (5× BERT / SLM / RAG): [`README.md` sample runs](../README.md#sample-runs-5-prompts--3-modes-cpu).
+**Checkpoint sizes (this repo):** BERT **1.27 MB**, SLM **2.04 MB**, tokenizer ~**0.19 MB**, all ≈ **3.5 MB**. Sample I/O + 3-way compare: [`README.md` sample runs](../README.md#sample-runs-5-prompts--3-modes-cpu--mark-3-bpe).
 
 ```bash
 rustc --version
@@ -128,7 +128,7 @@ flowchart TD
   retrieve[Retrieve plus match scores]
   boss[System notes plus Briefing seed]
   pack[Assistant turn starts with Briefing]
-  gen[SLM continue new tokens only]
+  gen[SLM BPE: penalties then T plus top-k]
   again{rag prompt or quit}
 
   load --> prompt --> retrieve --> boss --> pack --> gen --> again
@@ -365,18 +365,44 @@ Loaded in [`src/shared/data.rs`](../src/shared/data.rs).
 
 | | BERT | SLM |
 |---|------|-----|
-| Params (est.) | **~0.29 M** | **~0.32 M** |
-| Disk | 0.57 MB | 0.63 MB |
+| Params (est.) | **~0.66 M** | **~1.07 M** |
+| Disk | 1.27 MB | 2.04 MB |
 | Width | `d_model=128`, `d_ff=256`, **4** heads, **2** layers | same |
 | Context | max seq **128** | max seq **256** |
-| Vocab | shared **character** tokenizer ≈ **113** tokens | same |
+| Vocab | shared **BPE** ≈ **3000** (from-scratch) | same |
 | Head / decode | 2-class match on `[CLS]` | next-token; **T=0.9**, **top-k=40** + penalties |
 
 Full tables also in [`README.md`](../README.md#model-specs-defaults-in-srcsharedconfigrs).
 
+## Tokenizer (BPE, not characters)
+
+[`src/shared/tokenizer.rs`](../src/shared/tokenizer.rs) trains **byte-pair encoding** on this corpus only (`vocab_size=3000` in `CommonConfig`). Specials stay atomic; words (with optional leading space) are merged from characters. Old char `tokenizer.json` is rejected (`kind` must be `bpe`) so train rebuilds it.
+
+```mermaid
+flowchart LR
+  corpus[Corpus]
+  words[Word split]
+  merges[BPE merges to 3000]
+  ids[Token ids]
+
+  corpus --> words --> merges --> ids
+```
+
 ## Decoding (why we left greedy)
 
-**Greedy** = always take the max logit. Cheap and deterministic, but a tiny char LM then repeats common letters (`and and…`). Defaults now use **temperature + top-k sampling** after repetition / frequency / common-char logit penalties (`SlmConfig` in `shared/config.rs`; logic in `slm/model.rs`). Pure greedy remains available for benches (`temperature ≤ 0` or `top_k ≤ 1`).
+**Greedy** = always take the max logit. Defaults use **temperature + top-k** after repetition / frequency / common-piece penalties (`SlmConfig`; `slm/model.rs`). Pure greedy remains for benches (`temperature ≤ 0` or `top_k ≤ 1`).
+
+```mermaid
+flowchart LR
+  logits[Last-step logits]
+  penalties[Repetition + frequency + common-piece bias]
+  sample[Temperature + top-k sample]
+  token[Next BPE piece]
+
+  logits --> penalties --> sample --> token
+```
+
+**3-way sample outputs:** mark 1 [`README-before-decode-opt.md`](README-before-decode-opt.md) · mark 2 [`README-before-subword.md`](README-before-subword.md) · mark 3 live [`../README.md`](../README.md#sample-runs-5-prompts--3-modes-cpu--mark-3-bpe).
 
 ## Encoder vs decoder (BERT vs SLM)
 
@@ -400,7 +426,7 @@ Full tables also in [`README.md`](../README.md#model-specs-defaults-in-srcshared
 
 ## Tokenizer
 
-[`src/shared/tokenizer.rs`](../src/shared/tokenizer.rs) — character-level vocab from your corpus (+ specials). Fully from scratch.
+See **Tokenizer (BPE, not characters)** above — from-scratch subword BPE (~3000), not Hugging Face downloads.
 
 ## Training loop
 

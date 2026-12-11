@@ -11,8 +11,7 @@ pub struct CommonConfig {
     pub checkpoint_dir: PathBuf,
     pub tokenizer_dir: PathBuf,
     pub seed: u64,
-    /// Reserved for future BPE size; the current character tokenizer builds
-    /// vocab from the corpus (+ specials) and ignores this as a hard cap.
+    /// Target BPE vocabulary size (specials + chars + merges), default 3000.
     pub vocab_size: usize,
 }
 
@@ -78,7 +77,7 @@ pub struct SlmConfig {
     pub gen_repetition_penalty: f32,
     /// Subtracted per prior occurrence of a token in the new generation.
     pub gen_frequency_penalty: f32,
-    /// Extra logit penalty for very common English letters/space (char tokenizer).
+    /// Extra logit penalty for common short pieces (`a`/`the`/`and`/space, …).
     pub gen_common_char_penalty: f32,
     /// Softmax temperature. `0.0` = greedy argmax; typical creative range `0.7–1.0`.
     pub gen_temperature: f32,
