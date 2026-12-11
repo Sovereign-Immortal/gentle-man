@@ -27,7 +27,8 @@ pub struct CommonConfig {
     pub checkpoint_dir: PathBuf,
     pub tokenizer_dir: PathBuf,
     pub seed: u64,
-    /// Target BPE vocabulary size (trained on this corpus only).
+    /// Reserved for future BPE size; the current character tokenizer builds
+    /// vocab from the corpus (+ specials) and ignores this as a hard cap.
     pub vocab_size: usize,
 }
 

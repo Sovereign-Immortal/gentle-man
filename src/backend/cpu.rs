@@ -1,14 +1,22 @@
-//! CPU backend.
+//! CPU backend using Burn's `NdArray`.
 //!
-//! Use this while learning, debugging, or when you do not have an NVIDIA GPU.
-//! Candle runs tensor math on the CPU. It is slower than CUDA for large models,
-//! but DistilBERT on a small parquet often finishes in minutes.
+//! Good for learning and debugging. Slower than CUDA for large models, but our
+//! tiny from-scratch nets are meant to run here.
 
-use anyhow::Result;
-use candle_core::Device;
+use burn::backend::{Autodiff, NdArray};
+use burn::prelude::Backend;
 
-/// Build a CPU device.
-pub fn create_device() -> Result<Device> {
-    println!("backend: CPU");
-    Ok(Device::Cpu)
+/// Autodiff-enabled CPU backend used for training.
+pub type TrainBackend = Autodiff<NdArray>;
+/// Inference / eval backend (no grad graph).
+pub type InferBackend = NdArray;
+
+pub fn device() -> <TrainBackend as Backend>::Device {
+    println!("backend: CPU (burn NdArray)");
+    Default::default()
+}
+
+pub fn infer_device() -> <InferBackend as Backend>::Device {
+    println!("backend: CPU (burn NdArray, inference)");
+    Default::default()
 }

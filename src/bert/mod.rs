@@ -1,11 +1,7 @@
-//! DistilBERT reply-matching track.
+//! Tiny **from-scratch** BERT-style encoder for reply matching.
 //!
-//! Flow:
-//! 1. [`crate::shared::data`] loads chats
-//! 2. [`crate::shared::pairs`] builds positive/negative (user, reply) pairs
-//! 3. [`model`] loads DistilBERT + a 2-class head
-//! 4. [`train`] fine-tunes with cross-entropy
-//! 5. [`infer`] scores a new pair
+//! No DistilBERT download — we build a small Transformer encoder and train it
+//! on pairs from your parquet.
 
 pub mod infer;
 pub mod model;

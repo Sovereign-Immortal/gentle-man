@@ -1,0 +1,9 @@
+# Local CUDA settings so `cargo … --features cuda` works even when the
+# terminal's PATH is stale (common in Cursor sessions opened before Toolkit install).
+# Prefer CUDA 12.9 for Burn 0.18 / cudarc (not 13.5).
+
+[env]
+CUDA_PATH = { value = "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.9", force = true }
+CUDA_ROOT = { value = "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.9", force = true }
+# Skip `nvcc --version` probing during the cudarc build (still need DLLs on PATH at runtime).
+CUDARC_CUDA_VERSION = { value = "12090", force = true }

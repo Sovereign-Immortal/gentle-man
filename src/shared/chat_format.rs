@@ -1,6 +1,6 @@
-//! Turn conversations into text strings for the generative SLM.
+//! Turn conversations into text for the generative SLM.
 //!
-//! We use a simple ChatML-like format (also used by many small instruct models):
+//! ChatML-like format (easy to read, common in small instruct models):
 //!
 //! ```text
 //! <|im_start|>user
@@ -10,15 +10,12 @@
 //! Hi there.
 //! <|im_end|>
 //! ```
-//!
-//! Keeping formatting in one module means train and infer stay consistent.
 
 use crate::shared::data::Conversation;
 
 pub const IM_START: &str = "<|im_start|>";
 pub const IM_END: &str = "<|im_end|>";
 
-/// Format a full conversation for supervised fine-tuning (SFT).
 pub fn format_conversation(conversation: &Conversation) -> String {
     let mut out = String::new();
     for turn in &conversation.messages {
@@ -34,11 +31,36 @@ pub fn format_conversation(conversation: &Conversation) -> String {
     out
 }
 
-/// Build a prompt that ends ready for the assistant to continue.
-///
-/// Used at inference time: we feed this prefix and let the model generate.
+/// Prompt that ends ready for the assistant to continue (inference).
 pub fn format_user_prompt(user_text: &str) -> String {
+    format_user_prompt_with_boss(user_text, None)
+}
+
+/// Same as [`format_user_prompt`], but the **boss** (BERT+RAG) can prepend a
+/// `system` briefing the SLM should follow — like a manager handing notes to a writer.
+pub fn format_user_prompt_with_boss(user_text: &str, boss_instructions: Option<&str>) -> String {
+    format_user_prompt_with_boss_and_thought(user_text, boss_instructions, None)
+}
+
+/// Pack system briefing + user turn, then open the assistant turn with an optional
+/// boss **Thought:** seed so the SLM continues from that text (not a blank assistant).
+pub fn format_user_prompt_with_boss_and_thought(
+    user_text: &str,
+    boss_instructions: Option<&str>,
+    thought_seed: Option<&str>,
+) -> String {
     let mut out = String::new();
+    if let Some(brief) = boss_instructions {
+        let brief = brief.trim();
+        if !brief.is_empty() {
+            out.push_str(IM_START);
+            out.push_str("system\n");
+            out.push_str(brief);
+            out.push('\n');
+            out.push_str(IM_END);
+            out.push('\n');
+        }
+    }
     out.push_str(IM_START);
     out.push_str("user\n");
     out.push_str(user_text.trim());
@@ -47,12 +69,24 @@ pub fn format_user_prompt(user_text: &str) -> String {
     out.push('\n');
     out.push_str(IM_START);
     out.push_str("assistant\n");
+    if let Some(thought) = thought_seed {
+        let thought = thought.trim();
+        if !thought.is_empty() {
+            if thought.to_ascii_lowercase().starts_with("thought:") {
+                out.push_str(thought);
+            } else {
+                out.push_str("Thought: ");
+                out.push_str(thought);
+            }
+            // Leave a newline so the model continues after the seed.
+            out.push('\n');
+        }
+    }
     out
 }
 
 fn normalize_role(role: &str) -> &str {
-    let r = role.trim().to_ascii_lowercase();
-    match r.as_str() {
+    match role.trim().to_ascii_lowercase().as_str() {
         "user" | "human" => "user",
         "assistant" | "bot" | "gpt" | "model" => "assistant",
         "system" => "system",
@@ -60,7 +94,6 @@ fn normalize_role(role: &str) -> &str {
     }
 }
 
-/// Format every conversation; skip empties.
 pub fn format_all(conversations: &[Conversation]) -> Vec<String> {
     conversations
         .iter()

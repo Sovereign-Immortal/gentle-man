@@ -13,7 +13,10 @@
 //! [`backend`] as separate files.
 
 pub mod backend;
+pub mod bench;
 pub mod bert;
+pub mod dump;
+pub mod rag;
 pub mod shared;
 pub mod slm;
 

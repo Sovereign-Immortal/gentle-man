@@ -1,100 +1,176 @@
-//! DistilBERT encoder + a small classification head.
+//! Tiny BERT-style text classifier built with Burn's `TransformerEncoder`.
 //!
 //! # Mental model
 //!
-//! 1. Token ids go into DistilBERT → contextual vectors for every token `[B, T, H]`
-//! 2. We take the first token position (the `[CLS]` embedding) → `[B, H]`
-//! 3. A linear layer maps that to 2 logits → `[B, 2]` (not a match / match)
+//! 1. Token ids → token embedding + position embedding
+//! 2. Bidirectional Transformer encoder (every token can see every other token)
+//! 3. Take the first position (our `[CLS]` token) → linear layer → 2 logits
 //!
-//! The head starts randomly; the encoder starts from Hugging Face pretrained
-//! weights loaded into a [`candle_nn::VarMap`] so they can be updated by AdamW.
+//! All weights start **random**. Training teaches reply matching from scratch.
 
-use anyhow::{Context, Result};
-use candle_core::{DType, Device, Module, Tensor};
-use candle_nn::{linear, Linear, VarBuilder, VarMap};
-use candle_transformers::models::distilbert::{Config as DistilConfig, DistilBertModel, DTYPE};
-use hf_hub::api::sync::Api;
-use std::path::PathBuf;
-use tokenizers::Tokenizer;
+use burn::{
+    nn::{
+        attention::generate_padding_mask,
+        loss::CrossEntropyLossConfig,
+        transformer::{TransformerEncoder, TransformerEncoderConfig, TransformerEncoderInput},
+        Embedding, EmbeddingConfig, Linear, LinearConfig,
+    },
+    prelude::*,
+    tensor::activation::softmax,
+    tensor::backend::AutodiffBackend,
+    train::{ClassificationOutput, TrainOutput, TrainStep, ValidStep},
+};
 
-/// Trainable DistilBERT classifier kept together with its `VarMap`.
-pub struct BertClassifier {
-    pub bert: DistilBertModel,
-    pub classifier: Linear,
-    pub varmap: VarMap,
-    pub hidden_size: usize,
-    pub tokenizer: Tokenizer,
-    pub model_id: String,
+#[derive(Config)]
+pub struct BertClassifierConfig {
+    pub transformer: TransformerEncoderConfig,
+    pub n_classes: usize,
+    pub vocab_size: usize,
+    pub max_seq_length: usize,
 }
 
-impl BertClassifier {
-    /// Download config / tokenizer / weights, build a trainable model on `device`.
-    pub fn from_pretrained(model_id: &str, device: &Device) -> Result<Self> {
-        let (config_path, tokenizer_path, weights_path) = download_distilbert(model_id)?;
+#[derive(Module, Debug)]
+pub struct BertClassifier<B: Backend> {
+    transformer: TransformerEncoder<B>,
+    embedding_token: Embedding<B>,
+    embedding_pos: Embedding<B>,
+    output: Linear<B>,
+    n_classes: usize,
+    max_seq_length: usize,
+}
 
-        let config: DistilConfig = serde_json::from_str(
-            &std::fs::read_to_string(&config_path).context("reading DistilBERT config.json")?,
-        )
-        .context("parsing DistilBERT config.json")?;
-
-        let tokenizer = Tokenizer::from_file(&tokenizer_path)
-            .map_err(|e| anyhow::anyhow!("failed to load tokenizer: {e}"))?;
-
-        // VarMap holds *trainable* tensors. Creating the model through a
-        // VarBuilder backed by VarMap allocates parameters; then we overwrite
-        // them with the pretrained safetensors file.
-        let mut varmap = VarMap::new();
-        let vb = VarBuilder::from_varmap(&varmap, DTYPE, device);
-
-        // HF checkpoints nest weights under `distilbert.*`.
-        let bert = DistilBertModel::load(vb.pp("distilbert"), &config)
-            .context("building DistilBertModel")?;
-
-        // Fresh 2-class head (not present in the base checkpoint).
-        let classifier = linear(config.dim, 2, vb.pp("classifier"))
-            .context("building classification head")?;
-
-        // Copy pretrained encoder weights into the VarMap variables.
-        // Keys that do not exist yet (the classifier) are left as initialized.
-        varmap
-            .load(&weights_path)
-            .context("loading DistilBERT pretrained weights into VarMap")?;
-
-        Ok(Self {
-            bert,
-            classifier,
-            varmap,
-            hidden_size: config.dim,
-            tokenizer,
-            model_id: model_id.to_string(),
-        })
-    }
-
-    /// Forward pass → logits `[batch, 2]`.
-    pub fn forward(&self, input_ids: &Tensor, distilbert_mask: &Tensor) -> Result<Tensor> {
-        // sequence_output: [batch, seq_len, hidden]
-        let sequence_output = self.bert.forward(input_ids, distilbert_mask)?;
-        // CLS vector = position 0 for every row in the batch.
-        let cls = sequence_output.i((.., 0, ..))?; // [batch, hidden]
-        let logits = self.classifier.forward(&cls)?; // [batch, 2]
-        Ok(logits)
+impl BertClassifierConfig {
+    pub fn init<B: Backend>(&self, device: &B::Device) -> BertClassifier<B> {
+        BertClassifier {
+            transformer: self.transformer.init(device),
+            embedding_token: EmbeddingConfig::new(self.vocab_size, self.transformer.d_model)
+                .init(device),
+            embedding_pos: EmbeddingConfig::new(self.max_seq_length, self.transformer.d_model)
+                .init(device),
+            output: LinearConfig::new(self.transformer.d_model, self.n_classes).init(device),
+            n_classes: self.n_classes,
+            max_seq_length: self.max_seq_length,
+        }
     }
 }
 
-fn download_distilbert(model_id: &str) -> Result<(PathBuf, PathBuf, PathBuf)> {
-    println!("downloading / caching Hugging Face files for {model_id} …");
-    let api = Api::new()?;
-    let repo = api.model(model_id.to_string());
-    let config = repo.get("config.json")?;
-    let tokenizer = repo.get("tokenizer.json")?;
-    let weights = repo
-        .get("model.safetensors")
-        .or_else(|_| repo.get("pytorch_model.bin"))
-        .context("need model.safetensors (or pytorch_model.bin) on the Hub")?;
-    Ok((config, tokenizer, weights))
+/// One training / eval batch for the classifier.
+#[derive(Clone, Debug)]
+pub struct BertBatch<B: Backend> {
+    pub tokens: Tensor<B, 2, Int>,
+    pub labels: Tensor<B, 1, Int>,
+    pub mask_pad: Tensor<B, 2, Bool>,
 }
 
-/// Convenience re-export so callers can talk about dtype without digging.
-pub fn model_dtype() -> DType {
-    DTYPE
+impl<B: Backend> BertClassifier<B> {
+    fn embed(&self, tokens: Tensor<B, 2, Int>) -> Tensor<B, 3> {
+        let [batch_size, seq_length] = tokens.dims();
+        let device = tokens.device();
+        let positions = Tensor::arange(0..seq_length as i64, &device)
+            .reshape([1, seq_length])
+            .repeat_dim(0, batch_size);
+        let pos = self.embedding_pos.forward(positions);
+        let tok = self.embedding_token.forward(tokens);
+        // Average is a simple way to combine (Burn text-classification example does this).
+        (pos + tok) / 2
+    }
+
+    /// Forward → cross-entropy loss + logits.
+    pub fn forward(&self, batch: BertBatch<B>) -> ClassificationOutput<B> {
+        let [batch_size, _] = batch.tokens.dims();
+        let device = &self.embedding_token.devices()[0];
+
+        let tokens = batch.tokens.to_device(device);
+        let labels = batch.labels.to_device(device);
+        let mask_pad = batch.mask_pad.to_device(device);
+
+        let embedding = self.embed(tokens);
+        let encoded = self
+            .transformer
+            .forward(TransformerEncoderInput::new(embedding).mask_pad(mask_pad));
+
+        // Linear over all positions, then keep the [CLS] position (index 0).
+        let logits_all = self.output.forward(encoded); // [B, T, C]
+        let logits = logits_all
+            .slice([0..batch_size, 0..1])
+            .reshape([batch_size, self.n_classes]);
+
+        let loss = CrossEntropyLossConfig::new()
+            .init(&logits.device())
+            .forward(logits.clone(), labels.clone());
+
+        ClassificationOutput {
+            loss,
+            output: logits,
+            targets: labels,
+        }
+    }
+
+    /// Softmax probabilities `[batch, n_classes]` for inference.
+    pub fn predict_proba(&self, tokens: Tensor<B, 2, Int>, mask_pad: Tensor<B, 2, Bool>) -> Tensor<B, 2> {
+        let [batch_size, _] = tokens.dims();
+        let device = &self.embedding_token.devices()[0];
+        let tokens = tokens.to_device(device);
+        let mask_pad = mask_pad.to_device(device);
+
+        let embedding = self.embed(tokens);
+        let encoded = self
+            .transformer
+            .forward(TransformerEncoderInput::new(embedding).mask_pad(mask_pad));
+        let logits_all = self.output.forward(encoded);
+        let logits = logits_all
+            .slice([0..batch_size, 0..1])
+            .reshape([batch_size, self.n_classes]);
+        softmax(logits, 1)
+    }
+
+    /// CLS embedding `[batch, d_model]` — used by RAG retrieval (semantic search).
+    pub fn encode_cls(&self, tokens: Tensor<B, 2, Int>, mask_pad: Tensor<B, 2, Bool>) -> Tensor<B, 2> {
+        let [batch_size, _] = tokens.dims();
+        let device = &self.embedding_token.devices()[0];
+        let tokens = tokens.to_device(device);
+        let mask_pad = mask_pad.to_device(device);
+        let embedding = self.embed(tokens);
+        let encoded = self
+            .transformer
+            .forward(TransformerEncoderInput::new(embedding).mask_pad(mask_pad));
+        let hidden = encoded.dims()[2];
+        encoded
+            .slice([0..batch_size, 0..1])
+            .reshape([batch_size, hidden])
+    }
+}
+
+impl<B: AutodiffBackend> TrainStep<BertBatch<B>, ClassificationOutput<B>> for BertClassifier<B> {
+    fn step(&self, batch: BertBatch<B>) -> TrainOutput<ClassificationOutput<B>> {
+        let item = self.forward(batch);
+        let grads = item.loss.backward();
+        TrainOutput::new(self, grads, item)
+    }
+}
+
+impl<B: Backend> ValidStep<BertBatch<B>, ClassificationOutput<B>> for BertClassifier<B> {
+    fn step(&self, batch: BertBatch<B>) -> ClassificationOutput<B> {
+        self.forward(batch)
+    }
+}
+
+/// Helper used by train/infer to build a batch from raw id lists.
+pub fn build_batch<B: Backend>(
+    sequences: Vec<Vec<u32>>,
+    labels: Option<&[u32]>,
+    pad_id: u32,
+    max_seq_length: usize,
+    device: &B::Device,
+) -> (Tensor<B, 2, Int>, Tensor<B, 2, Bool>, Option<Tensor<B, 1, Int>>) {
+    let sequences: Vec<Vec<usize>> = sequences
+        .into_iter()
+        .map(|s| s.into_iter().map(|x| x as usize).collect())
+        .collect();
+    let mask = generate_padding_mask::<B>(pad_id as usize, sequences, Some(max_seq_length), device);
+    let labels_t = labels.map(|l| {
+        let data: Vec<i32> = l.iter().map(|&x| x as i32).collect();
+        Tensor::<B, 1, Int>::from_ints(data.as_slice(), device)
+    });
+    (mask.tensor, mask.mask, labels_t)
 }

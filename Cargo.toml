@@ -8,7 +8,13 @@ readme = "README.md"
 
 [dependencies]
 anyhow = "1"
-burn = { version = "0.16", features = ["ndarray", "train", "dataset", "std", "autodiff"] }
+burn = { version = "0.18", default-features = false, features = [
+    "std",
+    "train",
+    "ndarray",
+    "autodiff",
+    "dataset",
+] }
 clap = { version = "4", features = ["derive"] }
 polars = { version = "0.46", default-features = false, features = [
     "parquet",
@@ -18,8 +24,6 @@ polars = { version = "0.46", default-features = false, features = [
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokenizers = "0.21"
-
 [features]
 default = []
 # NVIDIA CUDA: cargo run --release --features cuda -- ...

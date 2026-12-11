@@ -1,11 +1,12 @@
-//! Save and load model weights plus a small JSON sidecar of metadata.
+//! Save / load Burn model records plus a small JSON sidecar.
 //!
-//! Candle's `VarMap` can dump all trainable tensors to a `.safetensors` file.
-//! We also write a `.json` next to it so later runs know which model id / task
-//! produced the checkpoint.
+//! Burn stores weights via a [`Recorder`]. We also write metadata so you know
+//! which track / hyperparams produced a checkpoint.
 
 use anyhow::{Context, Result};
-use candle_nn::VarMap;
+use burn::module::Module;
+use burn::prelude::*;
+use burn::record::{CompactRecorder, Recorder};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,40 +14,68 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckpointMeta {
     pub track: String,
-    pub model_id: String,
-    pub epoch: usize,
     pub notes: String,
+    pub epoch: usize,
+    pub vocab_size: usize,
+    pub d_model: usize,
+    pub n_layers: usize,
+    pub max_seq_length: usize,
 }
 
-/// Ensure `dir` exists and return `dir/name.safetensors` + `dir/name.json`.
-pub fn checkpoint_paths(dir: impl AsRef<Path>, name: &str) -> Result<(PathBuf, PathBuf)> {
-    let dir = dir.as_ref();
-    fs::create_dir_all(dir)
-        .with_context(|| format!("could not create checkpoint dir {}", dir.display()))?;
-    Ok((dir.join(format!("{name}.safetensors")), dir.join(format!("{name}.json"))))
+pub fn ensure_dir(dir: impl AsRef<Path>) -> Result<PathBuf> {
+    let dir = dir.as_ref().to_path_buf();
+    fs::create_dir_all(&dir)
+        .with_context(|| format!("could not create {}", dir.display()))?;
+    Ok(dir)
 }
 
-pub fn save_checkpoint(varmap: &VarMap, weights_path: &Path, meta: &CheckpointMeta, meta_path: &Path) -> Result<()> {
-    varmap
-        .save(weights_path)
-        .with_context(|| format!("failed to save weights to {}", weights_path.display()))?;
+pub fn meta_path(dir: impl AsRef<Path>) -> PathBuf {
+    dir.as_ref().join("meta.json")
+}
+
+pub fn model_path(dir: impl AsRef<Path>) -> PathBuf {
+    // CompactRecorder appends its own extension; we pass a stem path.
+    dir.as_ref().join("model")
+}
+
+pub fn save_meta(dir: impl AsRef<Path>, meta: &CheckpointMeta) -> Result<()> {
+    let path = meta_path(dir);
     let json = serde_json::to_string_pretty(meta)?;
-    fs::write(meta_path, json)
-        .with_context(|| format!("failed to write meta {}", meta_path.display()))?;
-    println!("saved checkpoint → {}", weights_path.display());
+    fs::write(&path, json).with_context(|| format!("write {}", path.display()))?;
+    println!("saved meta → {}", path.display());
     Ok(())
 }
 
-pub fn load_meta(meta_path: &Path) -> Result<CheckpointMeta> {
-    let text = fs::read_to_string(meta_path)
-        .with_context(|| format!("missing checkpoint meta {}", meta_path.display()))?;
+pub fn load_meta(dir: impl AsRef<Path>) -> Result<CheckpointMeta> {
+    let path = meta_path(dir);
+    let text = fs::read_to_string(&path)
+        .with_context(|| format!("missing checkpoint meta {}", path.display()))?;
     Ok(serde_json::from_str(&text)?)
 }
 
-pub fn load_weights_into(varmap: &mut VarMap, weights_path: &Path) -> Result<()> {
-    varmap
-        .load(weights_path)
-        .with_context(|| format!("failed to load weights from {}", weights_path.display()))?;
-    println!("loaded weights ← {}", weights_path.display());
+/// Save a Burn module with CompactRecorder.
+pub fn save_model<B: Backend, M: Module<B>>(dir: impl AsRef<Path>, model: M) -> Result<()> {
+    let dir = ensure_dir(dir)?;
+    let path = model_path(&dir);
+    CompactRecorder::new()
+        .record(model.into_record(), path.clone())
+        .map_err(|e| anyhow::anyhow!("failed to save model to {}: {e}", path.display()))?;
+    println!("saved model → {}", path.display());
     Ok(())
+}
+
+/// Load weights into an already-constructed model (same architecture).
+pub fn load_model_record<B: Backend, M>(
+    dir: impl AsRef<Path>,
+    model: M,
+    device: &B::Device,
+) -> Result<M>
+where
+    M: Module<B>,
+{
+    let path = model_path(dir);
+    let record = CompactRecorder::new()
+        .load(path.clone(), device)
+        .map_err(|e| anyhow::anyhow!("failed to load model from {}: {e}", path.display()))?;
+    Ok(model.load_record(record))
 }
