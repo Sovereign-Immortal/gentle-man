@@ -334,14 +334,12 @@ Notes: BPE-3000 models (retrain after tokenizer change). BERT ~chance accuracy; 
 
 For any mode with average job latency **L** seconds:
 
-\[
-\begin{align*}
-\text{jobs\_per\_hour} &= 3600 / L \\
-\text{cost\_per\_job}(X) &= X \cdot L / 3600 \\
-\text{cost\_for\_N\_jobs}(X) &= N \cdot X \cdot L / 3600 \\
-\text{cost\_per\_hour}(X) &= X
-\end{align*}
-\]
+```text
+jobs_per_hour        = 3600 / L
+cost_per_job(X)      = X * L / 3600
+cost_for_N_jobs(X)   = N * X * L / 3600
+cost_per_hour(X)     = X
+```
 
 Using the CPU latencies above (plug in your `X`):
 
